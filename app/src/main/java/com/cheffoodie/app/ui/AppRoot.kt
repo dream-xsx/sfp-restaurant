@@ -118,6 +118,20 @@ fun AppRoot(vm: AppViewModel) {
             }
         }
 
+        // 对面在小游戏里喊我：不管在哪一页都要看得见
+        val ask = vm.incomingAssist
+        if (ask != null) {
+            AssistCallCard(
+                req = ask,
+                onAccept = { vm.answerAssist(true) },
+                onDecline = { vm.answerAssist(false) },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            )
+        }
+
         RejectSheet(vm)
         ReviewSheet(vm)
         // 云端回 404：这间厨房真的没了。老实说清楚，别拿本机缓存装作没事

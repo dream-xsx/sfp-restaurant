@@ -91,6 +91,17 @@ class LocalStore(private val ctx: Context) {
         prefs.edit().putString("arcade_level", o.toString()).apply()
     }
 
+    /**
+     * 接单从「闯关」改成单关无尽之后，那款游戏的「关卡」一栏存的是坚持秒数。
+     * 老记录里还是第几关，直接显示会变成「最长 0:07」这种鬼东西 —— 升上来清一次。
+     */
+    fun migrateCatchLevel() {
+        if (prefs.getBoolean("arcade_catch_secs", false)) return
+        val lv = loadArcadeLevel()
+        if ((lv["catch"] ?: 0) > 0) saveArcadeLevel(lv + ("catch" to 0))
+        prefs.edit().putBoolean("arcade_catch_secs", true).apply()
+    }
+
     // ---------- GitHub 发布凭据 ----------
     // 令牌用 Keystore 加密后存，明文不落盘；仓库名不是秘密，直接存
 

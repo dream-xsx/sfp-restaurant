@@ -242,6 +242,8 @@ function emptyKitchen(code, chefName) {
     cookRecords: [],
     // 小游戏成绩：{ 游戏 id: [{name, score, level, at}] }，同一个人只留一条最好的
     arcade: {},
+    // 小游戏里喊搭子帮忙：一间厨房同时只挂一条，过一会儿自动作废
+    help: null,
     pass: null,
     // 聊天加密用：salt 公开，wrap 是「被口令派生的密钥包起来的聊天密钥」，
     // 服务端存着但读不懂 —— 因此连平台方也看不到聊天内容。
@@ -269,6 +271,23 @@ function pantryOf(k) {
 function arcadeOf(k) {
   if (!k.arcade || typeof k.arcade !== 'object' || Array.isArray(k.arcade)) k.arcade = {};
   return k.arcade;
+}
+
+/**
+ * 求助条：{ from, game, level, at, status: 'wait'|'ok'|'no', by, answeredAt }
+ * 一间厨房同时只挂一条 —— 两个人同时刷记录也只会有一条在等，不会互相盖。
+ * 没人理 90 秒自动作废（客户端那边等 45 秒就先收摊了，这里只做兜底清场）。
+ */
+const HELP_TTL = 90_000;
+function helpOf(k) {
+  const h = k.help;
+  if (!h || typeof h !== 'object' || !h.from) return null;
+  const at = Number(h.at) || 0;
+  if (nowMs() - at > HELP_TTL) {
+    k.help = null;
+    return null;
+  }
+  return h;
 }
 
 const STOCKS = ['ENOUGH', 'LOW', 'OUT'];
@@ -710,6 +729,8 @@ const server = http.createServer(async (req, res) => {
         pantry: pantryOf(k),
         // 小游戏成绩一起带回来：每 2 秒的轮询本来就是全量小数据，多这点可以忽略
         arcade: arcadeOf(k),
+        // 小游戏求助条：几十个字节，同样跟着轮询走
+        help: helpOf(k),
         // 只回消息序号，不回内容：聊天走独立接口，避免 2 秒轮询把聊天记录反复刷下来
         chatSeq: chatOf(k).seq,
         cook: activeCook(k),
@@ -1017,6 +1038,53 @@ const server = http.createServer(async (req, res) => {
         return send(res, 400, { ok: false, error: 'bad_action' });
       }
       return send(res, 200, { ok: true, rev: k.rev });
+    }
+
+    // POST /api/kitchen/:code/help  {from, game, level}  —— 小游戏挂了，喊搭子来救一局
+    if (parts[3] === 'help' && parts.length === 4 && req.method === 'POST') {
+      const body = await readBody(req);
+      const from = String(body.from || '').trim().slice(0, 12) || '有人';
+      const cur = helpOf(k);
+      // 已经有一条在等：自己重复点就复用，别让别人的求助被顶掉
+      if (cur && cur.status === 'wait' && cur.from !== from) {
+        return send(res, 409, { ok: false, error: 'help_busy', help: cur });
+      }
+      k.help = {
+        from,
+        game: String(body.game || '').trim().slice(0, 12),
+        level: Math.max(0, Math.min(9999, Math.floor(Number(body.level) || 0))),
+        at: nowMs(),
+        status: 'wait',
+        by: '',
+        answeredAt: 0
+      };
+      save();
+      return send(res, 200, { ok: true, help: k.help });
+    }
+
+    // POST /api/kitchen/:code/help/answer  {by, accept}  —— 搭子点头 / 摇头
+    if (parts[3] === 'help' && parts[4] === 'answer' && req.method === 'POST') {
+      const body = await readBody(req);
+      const cur = helpOf(k);
+      if (!cur || cur.status !== 'wait') {
+        return send(res, 404, { ok: false, error: 'no_help' });
+      }
+      const by = String(body.by || '').trim().slice(0, 12) || '搭子';
+      if (by === cur.from) {
+        return send(res, 400, { ok: false, error: 'help_self' });
+      }
+      cur.status = body.accept ? 'ok' : 'no';
+      cur.by = by;
+      cur.answeredAt = nowMs();
+      save();
+      return send(res, 200, { ok: true, help: cur });
+    }
+
+    // POST /api/kitchen/:code/help/clear  —— 发起方用掉这次机会（或放弃）后清场
+    if (parts[3] === 'help' && parts[4] === 'clear' && req.method === 'POST') {
+      k.help = null;
+      save();
+      return send(res, 200, { ok: true });
     }
 
     // POST /api/kitchen/:code/arcade  {game, name, score, level}

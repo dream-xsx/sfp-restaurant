@@ -163,6 +163,7 @@ fun MergePotScreen(
     game: ArcadeGame,
     best: Int,
     bestLevel: Int,
+    assist: AssistBridge,
     onRunOver: (Int, Int) -> Boolean,
     onBack: () -> Unit
 ) {
@@ -178,6 +179,8 @@ fun MergePotScreen(
     var chainPop by remember { mutableIntStateOf(0) }
     // 达标但刚好合出稀有食材：等奖励演完再过关，别让结算卡把它盖住
     var pendingClear by remember { mutableStateOf(false) }
+    // 这一局已经用掉搭子的助力了：每局只能复活一次
+    var assistUsed by remember { mutableStateOf(false) }
 
     val haptic = LocalHapticFeedback.current
 
@@ -191,6 +194,9 @@ fun MergePotScreen(
         score = 0; levelScore = 0; level = 1
         isNew = false
         burstLevel = 0; chainPop = 0; pendingClear = false
+        assistUsed = false
+        // 上一局没人应下来的求助别带进新的一局
+        if (assist.state == "ok") assist.consume()
         boardSetup()
         phase = GamePhase.PLAY
     }
@@ -207,6 +213,24 @@ fun MergePotScreen(
         pendingClear = false
         phase = GamePhase.OVER
         isNew = onRunOver(score, level)
+    }
+
+    /** 搭子点头了：锅满了动不了，把里头最小的四样舀出来，盘面就又能转了 */
+    fun revive() {
+        val b = board.copyOf()
+        b.indices.filter { b[it] > 0 }.sortedBy { b[it] }.take(4).forEach { b[it] = 0 }
+        board = b
+        burstLevel = 0
+        chainPop = 0
+        pendingClear = false
+        phase = GamePhase.PLAY
+    }
+
+    LaunchedEffect(assist.state, phase) {
+        if (phase != GamePhase.OVER || assistUsed || assist.state != "ok") return@LaunchedEffect
+        assistUsed = true
+        assist.consume()
+        revive()
     }
 
     fun play(dir: Int) {
@@ -301,6 +325,7 @@ fun MergePotScreen(
                         bestLevel = bestLevel,
                         isNew = isNew,
                         note = "最高叠到「${POT_LABELS[(topLevel(board) - 1).coerceIn(0, MAX_LEVEL - 1)]}」。",
+                        assist = if (assistUsed) null else assist,
                         onRetry = { startRun() },
                         onExit = onBack
                     )

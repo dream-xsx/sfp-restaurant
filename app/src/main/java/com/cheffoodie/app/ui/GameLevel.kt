@@ -75,6 +75,62 @@ fun levelTag(tune: LevelTune): String = when {
     else -> "灶王"
 }
 
+/** 秒数写成 1:07；0 或负数写「—」，单关无尽局用它代替「第 N 关」 */
+fun fmtDur(sec: Int): String {
+    if (sec <= 0) return "—"
+    val m = sec / 60
+    val s = sec % 60
+    return if (m > 0) "$m:${if (s < 10) "0$s" else "$s"}" else "0:${if (s < 10) "0$s" else "$s"}"
+}
+
+// ————————————————————— 喊搭子帮忙 —————————————————————
+
+/**
+ * 小游戏与厨房求助之间的一层薄桥。
+ *
+ * 状态由 ViewModel 给（它跟着 2 秒轮询变），游戏只管在失败时把按钮摆出来：
+ * 对方点头 → state 变 "ok" → 游戏自己把这一局接上（各游戏的复活方式不同）。
+ */
+data class AssistBridge(
+    val state: String,
+    /** 传当前关卡；接单那种单关无尽局传坚持的秒数 */
+    val ask: (Int) -> Unit,
+    /** 复活用掉了：把云端那条清掉，别让对方屏幕一直挂着 */
+    val consume: () -> Unit
+)
+
+/** 状态之外的说明：只写一句，不解释功能 */
+private fun assistHint(state: String): String = when (state) {
+    "no" -> "搭子这次没空"
+    "timeout" -> "没人应"
+    "busy" -> "对方也卡着呢"
+    "offline" -> "没连上云端"
+    else -> ""
+}
+
+@Composable
+fun AssistEntry(
+    bridge: AssistBridge,
+    level: Int,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    val hint = assistHint(bridge.state)
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (hint.isNotBlank()) {
+            Text(hint, fontSize = 11.sp, color = Tokens.InkFaint)
+            Spacer(Modifier.height(6.dp))
+        }
+        SecondaryButton(
+            text = if (bridge.state == "wait") "等搭子点头…" else "喊搭子助力",
+            modifier = Modifier.fillMaxWidth(),
+            enabled = bridge.state != "wait",
+            tone = accent,
+            height = 46.dp
+        ) { bridge.ask(level) }
+    }
+}
+
 // ————————————————————— 关卡之间的小卡 —————————————————————
 
 /**
@@ -86,6 +142,8 @@ fun androidx.compose.foundation.layout.ColumnScope.LevelBanner(
     level: Int,
     goal: String,
     accent: Color,
+    title: String = "第 $level 关",
+    hideTag: Boolean = false,
     startLabel: String = "开始",
     muted: Boolean = false,
     onStart: () -> Unit
@@ -107,23 +165,25 @@ fun androidx.compose.foundation.layout.ColumnScope.LevelBanner(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    "第 $level 关",
+                    title,
                     fontSize = 34.sp,
                     fontWeight = FontWeight.Bold,
                     color = Tokens.Ink
                 )
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        levelTag(tune),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = accent,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(Tokens.RChip))
-                            .background(accent.copy(alpha = 0.12f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
+                if (!hideTag) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            levelTag(tune),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accent,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(Tokens.RChip))
+                                .background(accent.copy(alpha = 0.12f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(goal, fontSize = 12.5.sp, color = Tokens.InkSoft)
@@ -183,9 +243,13 @@ fun RunOverCard(
     bestLevel: Int,
     isNew: Boolean,
     note: String,
+    /** 失败时把「喊搭子助力」摆出来；这一局已经用过就传 null */
+    assist: AssistBridge? = null,
     onRetry: () -> Unit,
     onExit: () -> Unit
 ) {
+    // 接单是单关无尽局：level 这一栏存的是坚持的秒数，不显示「第 N 关」
+    val timed = game.id == "catch"
     SoftCard(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp),
         padding = 22.dp
@@ -211,14 +275,22 @@ fun RunOverCard(
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatPill("到达", "第 $level 关", game.accent)
-            StatPill("最好", if (bestLevel > 0) "第 $bestLevel 关" else "—", Tokens.InkSoft)
+            StatPill(if (timed) "坚持" else "到达", if (timed) fmtDur(level) else "第 $level 关", game.accent)
+            StatPill(
+                if (timed) "最长" else "最好",
+                if (timed) fmtDur(bestLevel) else if (bestLevel > 0) "第 $bestLevel 关" else "—",
+                Tokens.InkSoft
+            )
         }
         if (note.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
             Text(note, fontSize = 12.sp, color = Tokens.InkSoft, lineHeight = 18.sp)
         }
-        Spacer(Modifier.height(20.dp))
+        if (assist != null) {
+            Spacer(Modifier.height(16.dp))
+            AssistEntry(bridge = assist, level = level, accent = game.accent)
+        }
+        Spacer(Modifier.height(18.dp))
         PrimaryButton(text = "再来", modifier = Modifier.fillMaxWidth(), tone = game.accent, onClick = onRetry)
         Spacer(Modifier.height(10.dp))
         SecondaryButton(text = "退出", modifier = Modifier.fillMaxWidth(), tone = game.accent, onClick = onExit)
@@ -240,8 +312,53 @@ private fun StatPill(label: String, value: String, accent: Color) {
     }
 }
 
-/** 大厅与结算卡上的小图标：用同一套可爱素材，不再拿汉字顶替 */
-fun androidx.compose.ui.graphics.drawscope.DrawScope.gameMarkArt(u: Float, gameId: String) {
+/**
+ * 对面在小游戏里卡住了，任意页面顶部浮出来的一张卡。
+ * 只有「拉一把」这一个正经选择，「不了」放在旁边 —— 不想帮也不用翻页去找。
+ */
+@Composable
+fun AssistCallCard(
+    req: com.cheffoodie.app.data.AssistReq,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val gameName = arcadeGameById(req.game)?.name ?: req.game
+    SoftCard(modifier = modifier.fillMaxWidth(), padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GameArt(Modifier.width(34.dp).height(34.dp)) { u -> gameMarkArt(u, req.game) }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "${req.from} 卡在「$gameName」",
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Tokens.Ink
+                )
+                Text("等你搭把手", fontSize = 11.sp, color = Tokens.InkSoft)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton(
+                text = "拉一把",
+                modifier = Modifier.weight(1f),
+                tone = Tokens.Tomato,
+                height = 42.dp,
+                onClick = onAccept
+            )
+            SecondaryButton(
+                text = "不了",
+                modifier = Modifier.weight(1f),
+                tone = Tokens.InkSoft,
+                height = 42.dp,
+                onClick = onDecline
+            )
+        }
+    }
+}
+
+/** 大厅与结算卡上的小图标：用同一套可爱素材，不再拿汉字顶替 */fun androidx.compose.ui.graphics.drawscope.DrawScope.gameMarkArt(u: Float, gameId: String) {
     when (gameId) {
         "merge" -> potArt(u, Face.HAPPY, gold = true)
         "mole" -> garlicArt(u, Face.HAPPY)

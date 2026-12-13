@@ -293,6 +293,42 @@ data class ArcadeScore(
     }
 }
 
+/**
+ * 小游戏里的求助条：一方在某款游戏里卡住了，请厨房里另一个人点头，
+ * 点头之后发起方这一局可以原地复活一次。
+ *
+ * 一间厨房同时只挂一条，status: wait / ok / no。发起方用掉后主动清场，
+ * 没人理 90 秒服务端也会作废，不会一直挂在对方的屏幕上。
+ */
+data class AssistReq(
+    val from: String = "",
+    val game: String = "",
+    val level: Int = 0,
+    val at: Long = 0,
+    val status: String = "wait",
+    val by: String = "",
+    val answeredAt: Long = 0
+) {
+    val waiting: Boolean get() = status == "wait"
+
+    companion object {
+        fun from(o: JSONObject?): AssistReq? {
+            if (o == null || o.isNull("from")) return null
+            val from = o.optString("from")
+            if (from.isBlank()) return null
+            return AssistReq(
+                from = from,
+                game = o.optString("game"),
+                level = o.optInt("level"),
+                at = o.optLong("at"),
+                status = o.optString("status", "wait"),
+                by = o.optString("by"),
+                answeredAt = o.optLong("answeredAt")
+            )
+        }
+    }
+}
+
 data class KitchenState(
     val kitchen: Kitchen = Kitchen(),
     val dishes: List<Dish> = emptyList(),
@@ -300,6 +336,8 @@ data class KitchenState(
     val pantry: Pantry = Pantry(),
     /** 小游戏成绩：游戏 id → 榜上每人的最好成绩 */
     val arcade: Map<String, List<ArcadeScore>> = emptyMap(),
+    /** 厨房里挂着的求助条：有人在某款小游戏卡住了，等对方点头 */
+    val assist: AssistReq? = null,
     /** 聊天只回序号，内容走独立接口——避免 2 秒轮询反复刷聊天记录 */
     val chatSeq: Long = 0,
     val cook: Map<String, CookState> = emptyMap(),

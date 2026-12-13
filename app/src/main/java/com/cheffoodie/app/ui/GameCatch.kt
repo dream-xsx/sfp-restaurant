@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -51,59 +50,78 @@ private data class Drop(
 )
 
 private const val K_DISH = 0
-private const val K_STAR = 1
-private const val K_SHIELD = 2
-private const val K_SLOW = 3
-private const val K_MAGNET = 4
-private const val K_BOMB = 5
-private const val K_CHILI = 6
-private const val K_RUSH = 7
+private const val K_BIG = 1
+private const val K_RUSH = 2
+private const val K_STAR = 3
+private const val K_SHIELD = 4
+private const val K_SLOW = 5
+private const val K_MAGNET = 6
+private const val K_BOMB = 7
+private const val K_CHILI = 8
 
-/** 每关要接多少单 */
-private fun catchGoal(level: Int): Int {
-    val t = tuneOf(level)
-    return 14 + t.tier * 9
+/** 单关无尽：命数固定，靠时间把难度堆上去，不靠减命 */
+private const val CATCH_LIVES = 5
+
+/** 撑到 90 秒难度摸顶，之后稳住 —— 无尽局也不能真让人看不到头 */
+private const val HEAT_MS = 90_000f
+
+/**
+ * 每样东西值多少分：10 / 15 / 20 / 30 四档，工具不占分。
+ * 分值不同，模样也各不相同（大小、光圈、角标数字），扫一眼就知道值不值得挪锅。
+ */
+private fun dropScore(kind: Int): Int = when (kind) {
+    K_DISH -> 10
+    K_STAR -> 15
+    K_BIG -> 20
+    K_RUSH -> 30
+    else -> 0
 }
 
-/** 起始命数：前面松一点，往上收 */
-private fun catchLives(level: Int): Int = (5 - tuneOf(level).tier / 2).coerceAtLeast(3)
+/** 分值档位的配色：角标和光圈共用 */
+private fun tierColor(kind: Int): Color = when (kind) {
+    K_STAR -> Color(0xFFC79A16)
+    K_BIG -> Color(0xFFE07A2E)
+    K_RUSH -> Color(0xFFC13F1B)
+    else -> Tokens.InkSoft
+}
 
 @Composable
 fun CatchOrderScreen(
     game: ArcadeGame,
     best: Int,
     bestLevel: Int,
+    assist: AssistBridge,
     onRunOver: (Int, Int) -> Boolean,
     onBack: () -> Unit
 ) {
     var phase by remember { mutableStateOf(GamePhase.INTRO) }
-    var level by remember { mutableIntStateOf(1) }
     var score by remember { mutableIntStateOf(0) }
     var caught by remember { mutableIntStateOf(0) }
+    var bigCaught by remember { mutableIntStateOf(0) }
     var rushCaught by remember { mutableIntStateOf(0) }
-    var lives by remember { mutableIntStateOf(catchLives(1)) }
+    var lives by remember { mutableIntStateOf(CATCH_LIVES) }
     var combo by remember { mutableIntStateOf(0) }
     var maxCombo by remember { mutableIntStateOf(0) }
+    var elapsedMs by remember { mutableIntStateOf(0) }
     var items by remember { mutableStateOf(listOf<Drop>()) }
     var basketX by remember { mutableFloatStateOf(0.5f) }
     var runId by remember { mutableIntStateOf(0) }
     var isNew by remember { mutableStateOf(false) }
-    var clearGain by remember { mutableStateOf("") }
     var slowMs by remember { mutableIntStateOf(0) }
     var magnetMs by remember { mutableIntStateOf(0) }
     var flash by remember { mutableIntStateOf(0) }
+    // 刚接到的那一下加了多少分，飘一下就散
+    var popGain by remember { mutableIntStateOf(0) }
+    var popToken by remember { mutableIntStateOf(0) }
+    var assistUsed by remember { mutableStateOf(false) }
 
     fun startRun() {
-        level = 1; score = 0; caught = 0; rushCaught = 0; lives = catchLives(1); combo = 0; maxCombo = 0
+        score = 0; caught = 0; bigCaught = 0; rushCaught = 0; lives = CATCH_LIVES
+        combo = 0; maxCombo = 0; elapsedMs = 0
         items = emptyList(); basketX = 0.5f; slowMs = 0; magnetMs = 0
-        isNew = false
-        runId += 1
-        phase = GamePhase.PLAY
-    }
-
-    fun nextLevel(lv: Int) {
-        level = lv; caught = 0; rushCaught = 0; combo = 0; lives = catchLives(lv)
-        items = emptyList(); slowMs = 0; magnetMs = 0
+        isNew = false; assistUsed = false; popGain = 0
+        // 上一局没人应下来的求助别带进新的一局
+        if (assist.state == "ok") assist.consume()
         runId += 1
         phase = GamePhase.PLAY
     }
@@ -112,34 +130,53 @@ fun CatchOrderScreen(
         if (phase == GamePhase.OVER) return
         phase = GamePhase.OVER
         items = emptyList()
-        isNew = onRunOver(score, level)
+        // 单关局把「关卡」这一栏当坚持的秒数用，榜单上也显示成时长
+        isNew = onRunOver(score, elapsedMs / 1000)
+    }
+
+    /** 搭子点头了：这条命补满，台面上清空，接着接单 */
+    fun revive() {
+        lives = CATCH_LIVES
+        items = emptyList()
+        phase = GamePhase.PLAY
+        runId += 1
+    }
+
+    LaunchedEffect(assist.state, phase) {
+        if (phase != GamePhase.OVER || assistUsed || assist.state != "ok") return@LaunchedEffect
+        assistUsed = true
+        assist.consume()
+        revive()
     }
 
     LaunchedEffect(runId) {
         if (phase != GamePhase.PLAY) return@LaunchedEffect
         var last = 0L
-        var acc = 0.4f
+        var acc = 0.45f
         while (phase == GamePhase.PLAY) {
             withFrameNanos { now ->
                 if (last == 0L) last = now
                 val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.05f)
                 last = now
                 val dtMs = (dt * 1000f).toInt()
+                elapsedMs += dtMs
                 if (slowMs > 0) slowMs = (slowMs - dtMs).coerceAtLeast(0)
                 if (magnetMs > 0) magnetMs = (magnetMs - dtMs).coerceAtLeast(0)
 
-                val t = tuneOf(level)
+                val heat = (elapsedMs / HEAT_MS).coerceIn(0f, 1f)
                 val slow = if (slowMs > 0) 0.55f else 1f
+
+                // 出单越来越密
                 acc -= dt
                 if (acc <= 0f) {
-                    acc = (0.86f / (t.speed * t.density)).coerceIn(0.22f, 0.95f)
-                    val kind = rollKind(level, t.tier, t.breath)
-                    val speed = (0.26f + t.tier * 0.032f + caught * 0.003f).coerceAtMost(0.70f)
+                    acc = (0.82f - heat * 0.32f).coerceIn(0.40f, 0.90f)
+                    val kind = rollKind(elapsedMs)
+                    val base = 0.26f + heat * 0.30f
                     items = items + Drop(
                         x = Random.nextFloat().coerceIn(0.1f, 0.9f),
                         y = 0f,
-                        // 急单掉得快，但接住给双倍分，值得冒险挪一下锅
-                        vy = if (kind == K_RUSH) (speed * 1.22f).coerceAtMost(0.88f) else speed,
+                        // 加急单落得比谁都快，所以它值 30
+                        vy = (if (kind == K_RUSH) base * 1.28f else base).coerceAtMost(0.88f),
                         kind = kind,
                         dish = Random.nextInt(4)
                     )
@@ -147,9 +184,9 @@ fun CatchOrderScreen(
 
                 val half = if (magnetMs > 0) 0.23f else 0.155f
                 val kept = ArrayList<Drop>(items.size)
-                var addCatch = 0
-                var addRush = 0
-                var addStar = 0
+                var plates = 0
+                var bigs = 0
+                var gainBase = 0
                 var lifeDelta = 0
                 var breakCombo = false
                 items.forEach { d ->
@@ -157,13 +194,17 @@ fun CatchOrderScreen(
                     if (ny >= 0.80f && d.y < 0.80f) {
                         val got = abs(d.x - basketX) <= half
                         if (!got) {
-                            // 没接住：订单、急单和炸弹会掉命，道具漏了不罚
-                            if (d.kind == K_DISH || d.kind == K_RUSH) { lifeDelta -= 1; breakCombo = true }
+                            // 订单掉地上掉命，道具掉了不罚
+                            if (d.kind == K_DISH || d.kind == K_BIG || d.kind == K_RUSH) {
+                                lifeDelta -= 1
+                                breakCombo = true
+                            }
                         } else {
                             when (d.kind) {
-                                K_DISH -> { addCatch += 1; breakCombo = false }
-                                K_RUSH -> { addCatch += 1; addRush += 1; breakCombo = false }
-                                K_STAR -> addStar += 8
+                                K_DISH -> { plates += 1; gainBase += 10 }
+                                K_BIG -> { plates += 1; bigs += 1; gainBase += 20 }
+                                K_RUSH -> { plates += 1; gainBase += 30; rushCaught += 1 }
+                                K_STAR -> gainBase += 15
                                 K_SHIELD -> lifeDelta += 1
                                 K_SLOW -> slowMs = 6000
                                 K_MAGNET -> magnetMs = 8000
@@ -176,25 +217,35 @@ fun CatchOrderScreen(
                     }
                 }
                 items = kept
-                if (addCatch > 0) {
-                    caught += addCatch
-                    combo += addCatch
+                if (bigs > 0) bigCaught += bigs
+                if (plates > 0) {
+                    caught += plates
+                    combo += plates
                     if (combo > maxCombo) maxCombo = combo
-                    // 连击每 4 单多给一分；急单每单再翻一倍
-                    score += addCatch + addCatch * (combo / 4) + addRush * 2
                 }
-                if (addRush > 0) rushCaught += addRush
-                if (addStar > 0) score += addStar
+                if (gainBase > 0) {
+                    // 连击最高把每一分翻成两分，接得越顺越值钱
+                    val mult = 1f + combo.coerceAtMost(20) / 20f
+                    val gain = (gainBase * mult).toInt()
+                    score += gain
+                    popGain = gain
+                    popToken += 1
+                }
                 if (breakCombo) combo = 0
                 if (lifeDelta != 0) {
-                    lives = (lives + lifeDelta).coerceIn(0, catchLives(level) + 1)
+                    lives = (lives + lifeDelta).coerceIn(0, CATCH_LIVES)
                     if (lifeDelta < 0) flash += 1
                 }
-                if (lives <= 0) finish() else if (caught >= catchGoal(level)) {
-                    clearGain = "接到 $caught 单"
-                    phase = GamePhase.CLEAR
-                }
+                if (lives <= 0) finish()
             }
+        }
+    }
+
+    // 加分浮字散掉
+    LaunchedEffect(popToken) {
+        if (popToken > 0) {
+            kotlinx.coroutines.delay(520)
+            popGain = 0
         }
     }
 
@@ -202,13 +253,13 @@ fun CatchOrderScreen(
         game = game,
         best = best,
         onBack = onBack,
-        level = level,
         hud = {
-            GameChip("第 $level 关", "$caught/${catchGoal(level)}", accent = game.accent)
-            GameChip("分数", "$score")
+            GameChip("分数", "$score", accent = game.accent)
+            GameChip("时间", fmtDur(elapsedMs / 1000))
+            GameChip("接到", "$caught")
             Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                repeat(catchLives(level)) { i ->
+                repeat(CATCH_LIVES) { i ->
                     Box(
                         Modifier
                             .padding(end = 3.dp)
@@ -217,29 +268,32 @@ fun CatchOrderScreen(
                             .background(if (i < lives) Tokens.Red else Tokens.Line)
                     )
                 }
-                if (lives > catchLives(level)) Text(" +${lives - catchLives(level)}", fontSize = 9.sp, color = Tokens.Red, fontWeight = FontWeight.Bold)
+            }
+            if (combo >= 3) {
+                Text(
+                    "x$combo",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Tokens.Green
+                )
             }
         },
         overlay = when (phase) {
-            GamePhase.CLEAR -> {
-                {
-                    LevelClearCard(level = level, gained = clearGain, accent = game.accent) {
-                        nextLevel(level + 1)
-                    }
-                }
-            }
             GamePhase.OVER -> {
                 {
                     RunOverCard(
                         game = game,
                         title = "收摊了",
                         score = score,
-                        level = level,
+                        level = elapsedMs / 1000,
                         bestScore = best,
                         bestLevel = bestLevel,
                         isNew = isNew,
-                        note = "最长连击 $maxCombo，这关接到 $caught 单" +
-                            (if (rushCaught > 0) "（急单 $rushCaught）" else "") + "。",
+                        note = "接到 $caught 单" +
+                            (if (bigCaught > 0) "（大份 $bigCaught）" else "") +
+                            (if (rushCaught > 0) "（加急 $rushCaught）" else "") +
+                            "，最长连击 $maxCombo。",
+                        assist = if (assistUsed) null else assist,
                         onRetry = { startRun() },
                         onExit = onBack
                     )
@@ -270,7 +324,11 @@ fun CatchOrderScreen(
                 val h: Dp = maxHeight
                 // 掉落物
                 items.forEach { d ->
-                    val s = if (d.kind == K_DISH || d.kind == K_RUSH) 54.dp else 46.dp
+                    val s = when (d.kind) {
+                        K_BIG -> 64.dp
+                        K_DISH, K_RUSH -> 54.dp
+                        else -> 46.dp
+                    }
                     Box(
                         Modifier
                             .offset(x = w * d.x - s / 2, y = h * d.y.coerceAtMost(0.98f))
@@ -278,18 +336,46 @@ fun CatchOrderScreen(
                     ) {
                         when (d.kind) {
                             K_DISH -> Sprite(dishSpriteId(d.dish), Modifier.fillMaxSize())
-                            // 急单：金色光圈裹一层，一眼认出值双倍
+                            // 大份：个头先大一圈，暖光圈兜住，20 分写在角上
+                            K_BIG -> Sprite(
+                                dishSpriteId(d.dish),
+                                Modifier.fillMaxSize(),
+                                glow = Color(0x55F2994A)
+                            )
+                            // 加急：金圈裹着，比大份还急眼
                             K_RUSH -> Sprite(
                                 dishSpriteId(d.dish),
                                 Modifier.fillMaxSize(),
-                                glow = Color(0x66F5C542)
+                                glow = Color(0x88F5C542)
                             )
-                            K_STAR, K_SHIELD, K_SLOW, K_MAGNET -> GameArt(Modifier.fillMaxSize(), zoom = 1.3f) { u ->
-                                if (d.kind == K_STAR) starArt(u, Color(0xFFF5C542))
-                                else boostArt(u, d.kind - 1)
+                            K_SHIELD -> GameArt(Modifier.fillMaxSize(), zoom = 1.3f) { u -> boostArt(u, 1) }
+                            K_SLOW -> GameArt(Modifier.fillMaxSize(), zoom = 1.3f) { u -> boostArt(u, 2) }
+                            K_MAGNET -> GameArt(Modifier.fillMaxSize(), zoom = 1.3f) { u -> boostArt(u, 3) }
+                            K_STAR -> GameArt(Modifier.fillMaxSize(), zoom = 1.3f) { u ->
+                                starArt(u, Color(0xFFF5C542))
                             }
                             K_BOMB -> GameArt(Modifier.fillMaxSize(), zoom = 1.3f) { u -> bombArt(u) }
                             else -> Sprite("chili", Modifier.fillMaxSize())
+                        }
+                        val v = dropScore(d.kind)
+                        if (v > 0) {
+                            Text(
+                                "$v",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Black,
+                                color = tierColor(d.kind),
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .offset(x = 5.dp, y = 3.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.White.copy(alpha = 0.94f))
+                                    .border(
+                                        1.dp,
+                                        tierColor(d.kind).copy(alpha = 0.4f),
+                                        RoundedCornerShape(50)
+                                    )
+                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                            )
                         }
                     }
                 }
@@ -329,6 +415,18 @@ fun CatchOrderScreen(
                         alpha = if (flash % 2 == 0 && lives <= 1) 0.5f else 1f
                     )
                 }
+                // 刚接到的分数，在锅上方飘一下
+                if (popGain > 0) {
+                    Text(
+                        "+$popGain",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Black,
+                        color = Tokens.TomatoDeep,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .offset(x = w * (basketX - 0.5f), y = (-110).dp)
+                    )
+                }
                 // 道具生效的提示
                 Row(
                     Modifier.align(Alignment.TopStart).padding(8.dp),
@@ -342,8 +440,10 @@ fun CatchOrderScreen(
         if (phase == GamePhase.INTRO) {
             LevelBanner(
                 level = 1,
-                goal = "接住 ${catchGoal(1)} 单",
+                goal = "$CATCH_LIVES 条命 · 越撑越难",
                 accent = game.accent,
+                title = "开摊",
+                hideTag = true,
                 startLabel = "开工",
                 onStart = { startRun() }
             )
@@ -366,33 +466,36 @@ private fun EffectPill(text: String, color: Color) {
 }
 
 /**
- * 掉落什么：订单为主，道具按关卡解锁。
- * 炸弹从第 4 关才开始出现，喘气关把道具率提上去、炸弹率压下来。
+ * 掉什么：按权重抽，越撑到后面低分的普通单越少、20 跟 30 分的越多。
+ * 头 12 秒不扔炸弹辣椒，先让人尝到甜头。
  */
-private fun rollKind(level: Int, tier: Int, breath: Boolean): Int {
-    val r = Random.nextFloat()
-    val boost = if (breath) 0.06f else 0f
-    // 第 2 关起偶尔来一单加急的：落得快、分数翻倍，喘气关更常见
-    if (level >= 2 && Random.nextFloat() < if (breath) 0.11f else 0.08f) return K_RUSH
-    // 惩罚道具比奖励晚一步出现，先让玩家尝到甜头
-    if (level >= 4) {
-        val bomb = if (breath) 0.04f else 0.07f + (tier - 1) * 0.012f
-        if (r < bomb) return K_BOMB
+private fun rollKind(elapsedMs: Int): Int {
+    if (elapsedMs < 12_000) {
+        val r = Random.nextFloat()
+        return when {
+            r < 0.12f -> K_STAR
+            r < 0.30f -> K_BIG
+            else -> K_DISH
+        }
     }
-    if (level >= 3 && r < 0.10f) return K_CHILI
-    if (level >= 2) {
-        var edge = 0.08f + boost
-        if (r < edge) return K_STAR
-        edge += 0.06f + boost * 0.5f
-        if (r < edge) return K_SHIELD
-        if (level >= 5) {
-            edge += 0.04f
-            if (r < edge) return K_SLOW
-        }
-        if (level >= 7) {
-            edge += 0.035f
-            if (r < edge) return K_MAGNET
-        }
+    val heat = (elapsedMs / HEAT_MS).coerceIn(0f, 1f)
+    val table = arrayOf(
+        intArrayOf(K_DISH, (44f - heat * 26f).toInt()),
+        intArrayOf(K_BIG, (10f + heat * 15f).toInt()),
+        intArrayOf(K_RUSH, (4f + heat * 12f).toInt()),
+        intArrayOf(K_STAR, 9),
+        intArrayOf(K_SHIELD, 5),
+        intArrayOf(K_SLOW, 4),
+        intArrayOf(K_MAGNET, 3),
+        intArrayOf(K_BOMB, (6f + heat * 6f).toInt()),
+        intArrayOf(K_CHILI, 7)
+    )
+    var total = 0
+    table.forEach { total += it[1] }
+    var r = Random.nextInt(total)
+    for (row in table) {
+        r -= row[1]
+        if (r < 0) return row[0]
     }
     return K_DISH
 }

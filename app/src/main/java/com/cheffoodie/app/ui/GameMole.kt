@@ -72,6 +72,7 @@ fun TapGarlicScreen(
     game: ArcadeGame,
     best: Int,
     bestLevel: Int,
+    assist: AssistBridge,
     onRunOver: (Int, Int) -> Boolean,
     onBack: () -> Unit
 ) {
@@ -92,6 +93,8 @@ fun TapGarlicScreen(
     var runId by remember { mutableIntStateOf(0) }
     var isNew by remember { mutableStateOf(false) }
     var clearGain by remember { mutableStateOf("") }
+    // 这一局已经用掉搭子的助力了：每局只能复活一次
+    var assistUsed by remember { mutableStateOf(false) }
 
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -106,6 +109,9 @@ fun TapGarlicScreen(
         holes = List(9) { Hole(0, 0) }
         stampAt = List(9) { 0 }
         stampText = List(9) { "" }
+        assistUsed = false
+        // 上一局没人应下来的求助别带进新的一局
+        if (assist.state == "ok") assist.consume()
         runId += 1
         phase = GamePhase.PLAY
     }
@@ -128,6 +134,23 @@ fun TapGarlicScreen(
         phase = GamePhase.OVER
         holes = List(9) { Hole(0, 0) }
         isNew = onRunOver(score, level)
+    }
+
+    /** 搭子点头了：时间补回来接着拍，洞里的东西清空不算漏 */
+    fun revive() {
+        leftMs = 15_000
+        feverMs = 0
+        holes = List(9) { Hole(0, 0) }
+        stampAt = List(9) { 0 }
+        stampText = List(9) { "" }
+        phase = GamePhase.PLAY
+    }
+
+    LaunchedEffect(assist.state, phase) {
+        if (phase != GamePhase.OVER || assistUsed || assist.state != "ok") return@LaunchedEffect
+        assistUsed = true
+        assist.consume()
+        revive()
     }
 
     fun passLevel() {
@@ -283,6 +306,7 @@ fun TapGarlicScreen(
                             (if (goldHit > 0) "、$goldHit 颗金蒜" else "") +
                             (if (pepperHit > 0) "，误碰 $pepperHit 次辣椒" else "") +
                             "，最长连击 $maxCombo。",
+                        assist = if (assistUsed) null else assist,
                         onRetry = { startRun() },
                         onExit = onBack
                     )

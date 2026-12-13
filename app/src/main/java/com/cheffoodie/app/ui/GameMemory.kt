@@ -73,20 +73,29 @@ private val DISH_ART = mapOf(
 
 private val MenuItem.art: String get() = DISH_ART[name] ?: ""
 
-/** 第 N 关几对牌、给多长时间 */
+/**
+ * 第 N 关几对牌、给多长时间。
+ *
+ * 之前是三关一个样（牌数按档跳、时间按档减），前几关太温吞。
+ * 现在**每关都在动**：每两关多一对牌，每关少 1.5 秒 ——
+ * 玩家每次点「下一关」都能感到紧了一点，但一次只紧一点点。
+ */
 private fun memoryConfig(level: Int): Pair<Int, Int> {
-    val t = tuneOf(level)
-    val pairs = (3 + t.tier).coerceAtMost(9)
-    // 对数递增、时间递减：从 40 秒起每档少 2 秒，喘气关因 tier 回落自然多给一点
-    val secs = (40 - t.tier * 2).coerceAtLeast(24)
+    val lv = level.coerceAtLeast(1)
+    val pairs = (3 + (lv - 1) / 2).coerceAtMost(9)
+    val secs = (28 - (lv - 1) * 3 / 2).coerceAtLeast(18)
     return pairs to secs
 }
+
+/** 过关时剩余时间折算成分数：一秒 5 分，鼓励记牢了快收 */
+private const val TIME_BONUS_PER_SEC = 5
 
 @Composable
 fun MenuMemoryScreen(
     game: ArcadeGame,
     best: Int,
     bestLevel: Int,
+    assist: AssistBridge,
     onRunOver: (Int, Int) -> Boolean,
     onBack: () -> Unit
 ) {
@@ -104,6 +113,8 @@ fun MenuMemoryScreen(
     var runId by remember { mutableIntStateOf(0) }
     var isNew by remember { mutableStateOf(false) }
     var clearGain by remember { mutableStateOf("") }
+    // 这一局已经用掉搭子的助力了：每局只能复活一次
+    var assistUsed by remember { mutableStateOf(false) }
 
     val cfg = memoryConfig(level)
     val pairs = cfg.first
@@ -127,6 +138,9 @@ fun MenuMemoryScreen(
         level = 1
         score = 0
         isNew = false
+        assistUsed = false
+        // 上一局没人应下来的求助别带进新的一局
+        if (assist.state == "ok") assist.consume()
         deal(1)
     }
 
@@ -134,6 +148,21 @@ fun MenuMemoryScreen(
         if (phase == GamePhase.OVER) return
         phase = GamePhase.OVER
         isNew = onRunOver(score, level)
+    }
+
+    /** 搭子点头了：这一关的牌原样留着，补一段时间接着记 */
+    fun revive() {
+        leftMs = (memoryConfig(level).second * 600).coerceAtLeast(12_000)
+        phase = GamePhase.PLAY
+        runId += 1
+    }
+
+    // 对方同意助力 → 原地复活（每局一次）
+    LaunchedEffect(assist.state, phase) {
+        if (phase != GamePhase.OVER || assistUsed || assist.state != "ok") return@LaunchedEffect
+        assistUsed = true
+        assist.consume()
+        revive()
     }
 
     // 计时
@@ -167,7 +196,14 @@ fun MenuMemoryScreen(
                         score += 20
                         levelScore += 20
                     }
-                    clearGain = "本关 ${levelScore} 分" + if (perfect) " · 一次过 +20" else ""
+                    // 剩下的时间折成分数：记牢了就快点收，别磨到最后一秒
+                    val leftSec = (leftMs + 999) / 1000
+                    val timeBonus = leftSec * TIME_BONUS_PER_SEC
+                    score += timeBonus
+                    levelScore += timeBonus
+                    clearGain = "本关 ${levelScore} 分" +
+                        (if (perfect) " · 一次过 +20" else "") +
+                        " · 剩 ${leftSec}s +$timeBonus"
                     phase = GamePhase.CLEAR
                 }
             } else {
@@ -217,6 +253,7 @@ fun MenuMemoryScreen(
                         bestLevel = bestLevel,
                         isNew = isNew,
                         note = "第 $level 关 $moves 步收走 ${matched.size / 2} 对。",
+                        assist = if (assistUsed) null else assist,
                         onRetry = { startRun() },
                         onExit = onBack
                     )

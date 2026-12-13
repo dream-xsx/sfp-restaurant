@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.cheffoodie.app.data.AppEvent
 import com.cheffoodie.app.data.ArcadeScore
+import com.cheffoodie.app.data.AssistReq
 import com.cheffoodie.app.data.CartLine
 import com.cheffoodie.app.data.ChatCrypto
 import com.cheffoodie.app.data.ChatMessage
@@ -266,8 +267,105 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 推一步做菜进度，观看端靠它画动画 */
-    fun pushCookStep(orderId: String, stage: String, step: String, combo: Int, heat: Int) {
+    // —— 小游戏里的「喊搭子帮忙」——
+    /**
+     * 云端挂着的那条求助（含自己发的）。
+     * 一间厨房同时只挂一条，所以两个人抢着求助时后来那位会看到「对方正等着」。
+     */
+    var assist by mutableStateOf<AssistReq?>(null)
+        private set
+
+    /** 我这次的进展："" 没发过 · wait 等回应 · ok 答应 · no 拒绝 · timeout 没人应 · offline 没网 */
+    var myAssist by mutableStateOf("")
+        private set
+
+    private var assistAskToken = 0
+
+    /** 刚在本机答过的那条，云端还没同步回来之前别再弹一次 */
+    private var answeredAssistAt = 0L
+
+    /** 对面在游戏里喊我：不是自己发的、还在等、我没答过 */
+    val incomingAssist: AssistReq?
+        get() {
+            val a = assist ?: return null
+            if (!a.waiting) return null
+            if (a.from == myName || ownNames.contains(a.from)) return null
+            if (a.at == answeredAssistAt) return null
+            return a
+        }
+
+    fun askAssist(gameId: String, level: Int) {
+        if (myAssist == "wait") return
+        val c = cloud
+        val code = kitchen.code
+        if (c == null || code.isBlank()) {
+            myAssist = "offline"
+            return
+        }
+        val token = ++assistAskToken
+        myAssist = "wait"
+        viewModelScope.launch {
+            val r = runCatching { c.askAssist(code, myName, gameId, level) }.getOrNull()
+            if (assistAskToken != token) return@launch
+            when {
+                r == null -> myAssist = "offline"
+                // 对方自己也卡在某款游戏里求着助，这次先让给他
+                r.from != myName && r.from.isNotBlank() -> {
+                    myAssist = "busy"
+                    assist = r
+                }
+                !r.waiting -> myAssist = r.status
+                else -> assist = r
+            }
+        }
+        // 没人应就收摊：界面不能一直停在「等着」
+        viewModelScope.launch {
+            delay(45_000)
+            if (assistAskToken == token && myAssist == "wait") {
+                myAssist = "timeout"
+                runCatching { c.clearAssist(code) }
+            }
+        }
+    }
+
+    fun answerAssist(accept: Boolean) {
+        val a = incomingAssist ?: return
+        val c = cloud ?: return
+        val code = kitchen.code
+        if (code.isBlank()) return
+        answeredAssistAt = a.at
+        assist = a.copy(
+            status = if (accept) "ok" else "no",
+            by = myName,
+            answeredAt = System.currentTimeMillis()
+        )
+        viewModelScope.launch {
+            val r = runCatching { c.answerAssist(code, myName, accept) }.getOrNull()
+            // 没发出去就把卡片放回来，别装作已经答应了
+            assist = r ?: a
+            showBanner(
+                Banner(
+                    ++bannerSeq,
+                    if (accept) "已经拉他一把" else "这次没应",
+                    if (accept) "${a.from} 那局能接着打了" else "${a.from} 得自己重开一局",
+                    if (accept) Tokens.Green else Tokens.InkSoft,
+                    if (accept) Glyph.Check else Glyph.Close
+                )
+            )
+        }
+    }
+
+    /** 复活用掉了（或者不等了）：把云端那条清掉，别让对方屏幕一直挂着 */
+    fun consumeAssist() {
+        myAssist = ""
+        assist = null
+        val c = cloud ?: return
+        val code = kitchen.code
+        if (code.isBlank()) return
+        viewModelScope.launch { runCatching { c.clearAssist(code) } }
+    }
+
+    /** 推一步做菜进度，观看端靠它画动画 */    fun pushCookStep(orderId: String, stage: String, step: String, combo: Int, heat: Int) {
         val c = cloud ?: return
         val code = kitchen.code
         if (code.isBlank()) return
@@ -371,6 +469,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loadStoredPass()
         migratePrices()
         migrateSichuan()
+        // 接单改成单关无尽后「关卡」存的是秒数，老记录先清掉那一条
+        store.migrateCatchLevel()
+        arcadeBestLevel = store.loadArcadeLevel()
         seedPantryIfEmpty()
         startPolling()
     }
@@ -1703,6 +1804,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         cookStates = st.cook
         // 成绩榜跟着轮询走：谁破了纪录，这边两秒内就能看到
         if (st.arcade.isNotEmpty()) arcadeBoard = st.arcade
+        // 求助条同理：我发出去的那条一旦被点头，这一两秒内就知道能复活了
+        assist = st.assist
+        val asked = st.assist
+        if (myAssist == "wait" && asked != null && !asked.waiting &&
+            (asked.from == myName || ownNames.contains(asked.from))
+        ) {
+            myAssist = asked.status
+        }
 
         if (notify) {
             st.events.forEach { e ->

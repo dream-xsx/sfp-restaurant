@@ -193,6 +193,7 @@ class CloudClient(server: String, private val passKeyProvider: () -> String = { 
             orders = (0 until ordersArr.length()).map { Order.from(ordersArr.getJSONObject(it)) },
             pantry = Pantry.from(res.optJSONObject("pantry")),
             arcade = ArcadeScore.listFrom(res.optJSONObject("arcade")),
+            assist = AssistReq.from(res.optJSONObject("help")),
             chatSeq = res.optLong("chatSeq"),
             cook = cook,
             rev = res.optLong("rev"),
@@ -295,6 +296,30 @@ class CloudClient(server: String, private val passKeyProvider: () -> String = { 
             JSONObject().put("game", game).put("name", name)
                 .put("score", score).put("level", level)
         )?.optBoolean("ok") == true
+
+    /**
+     * 小游戏求助：发起方喊一声，对方在任意页面看到后点头/摇头。
+     * 一条答应下来就够复活一次，所以同时只挂一条。
+     */
+    suspend fun askAssist(code: String, from: String, game: String, level: Int): AssistReq? {
+        val (st, json) = callDetailed(
+            "/api/kitchen/$code/help", "POST",
+            JSONObject().put("from", from).put("game", game).put("level", level)
+        )
+        // 409 = 已经有别人挂着一条在等，把那条带回来，让界面显示「对方正等着」而不是报错
+        return AssistReq.from(json?.optJSONObject("help"))
+    }
+
+    suspend fun answerAssist(code: String, by: String, accept: Boolean): AssistReq? {
+        val res = call(
+            "/api/kitchen/$code/help/answer", "POST",
+            JSONObject().put("by", by).put("accept", accept)
+        ) ?: return null
+        return AssistReq.from(res.optJSONObject("help"))
+    }
+
+    suspend fun clearAssist(code: String): Boolean =
+        call("/api/kitchen/$code/help/clear", "POST", JSONObject())?.optBoolean("ok") == true
 
     suspend fun pingPantry(code: String, by: String, note: String): Boolean =
         call(

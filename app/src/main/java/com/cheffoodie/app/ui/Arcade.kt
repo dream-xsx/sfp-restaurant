@@ -95,13 +95,11 @@ fun ArcadeHubScreen(vm: AppViewModel) {
 @Composable
 private fun KitchenBoard(board: Map<String, List<ArcadeScore>>, myName: String) {
     val totals = LinkedHashMap<String, Int>()
-    val levelOf = LinkedHashMap<String, Int>()
     val gamesOf = LinkedHashMap<String, Int>()
     board.values.forEach { list ->
         list.forEach { e ->
             if (e.name.isBlank()) return@forEach
             totals[e.name] = (totals[e.name] ?: 0) + e.score
-            levelOf[e.name] = maxOf(levelOf[e.name] ?: 0, e.level)
             gamesOf[e.name] = (gamesOf[e.name] ?: 0) + 1
         }
     }
@@ -157,7 +155,8 @@ private fun KitchenBoard(board: Map<String, List<ArcadeScore>>, myName: String) 
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            "${gamesOf[name] ?: 0} 项 · 第 ${levelOf[name] ?: 0} 关",
+                            // 各游戏「关卡」的含义不一样（接单存的是时长），这里只报玩了几项
+                            "${gamesOf[name] ?: 0} 项",
                             fontSize = 10.sp,
                             color = Tokens.InkFaint
                         )
@@ -226,7 +225,12 @@ private fun GameTile(
                 )
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    if (bestLevel > 0) "分 · 第 $bestLevel 关" else "分",
+                    when {
+                        bestLevel <= 0 -> "分"
+                        // 接单是单关无尽局，纪录存的是坚持的秒数
+                        game.id == "catch" -> "分 · 最长 ${fmtDur(bestLevel)}"
+                        else -> "分 · 第 $bestLevel 关"
+                    },
                     fontSize = 10.sp,
                     color = Tokens.InkFaint
                 )
@@ -253,12 +257,18 @@ fun ArcadeGameScreen(vm: AppViewModel, gameId: String) {
     val bestLevel = vm.bestLevelOf(game.id)
     val onRunOver: (Int, Int) -> Boolean = { s, lv -> vm.submitArcade(game.id, s, lv) }
     val back = { vm.pop() }
+    // 失败时喊搭子：状态跟着厨房轮询走，动作直接交给 ViewModel
+    val assist = AssistBridge(
+        state = vm.myAssist,
+        ask = { lv -> vm.askAssist(game.id, lv) },
+        consume = { vm.consumeAssist() }
+    )
 
     when (game.id) {
-        "merge" -> MergePotScreen(game, best, bestLevel, onRunOver, back)
-        "mole" -> TapGarlicScreen(game, best, bestLevel, onRunOver, back)
-        "memory" -> MenuMemoryScreen(game, best, bestLevel, onRunOver, back)
-        else -> CatchOrderScreen(game, best, bestLevel, onRunOver, back)
+        "merge" -> MergePotScreen(game, best, bestLevel, assist, onRunOver, back)
+        "mole" -> TapGarlicScreen(game, best, bestLevel, assist, onRunOver, back)
+        "memory" -> MenuMemoryScreen(game, best, bestLevel, assist, onRunOver, back)
+        else -> CatchOrderScreen(game, best, bestLevel, assist, onRunOver, back)
     }
 }
 
