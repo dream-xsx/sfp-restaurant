@@ -402,22 +402,14 @@ private fun MoleHole(
                     .scale(if (peek) 0.62f else rise)
             ) {
                 when (hole.kind) {
-                    H_GARLIC -> GameArt(Modifier.fillMaxSize(), zoom = 1.18f) { u ->
-                        if (fever) drawCircle(
-                            Color(0x4DFFD34D), 44f * u,
-                            center = androidx.compose.ui.geometry.Offset(50f * u, 52f * u)
-                        )
-                        garlicArt(u, if (fever) Face.HAPPY else Face.CALM)
-                    }
-                    H_GOLD -> {
-                        GameArt(Modifier.fillMaxSize(), zoom = 1.18f) { u ->
-                            drawCircle(Color(0x40FFD34D), 42f * u, center = androidx.compose.ui.geometry.Offset(50f * u, 52f * u))
-                            starArt(u, Color(0x33F5C542), r = 30f, cy = 30f)
-                            garlicArt(u, Face.HAPPY)
-                        }
-                    }
-                    H_PEPPER -> GameArt(Modifier.fillMaxSize(), zoom = 1.18f) { u -> chiliArt(u, Face.ANGRY) }
-                    else -> GameArt(Modifier.fillMaxSize(), zoom = 1.02f) { u -> garlicArt(u, Face.SLEEP) }
+                    H_GARLIC -> Sprite(
+                        "garlic",
+                        Modifier.fillMaxSize().padding(3.dp),
+                        glow = if (fever) Color(0x4DFFD34D) else null
+                    )
+                    H_GOLD -> Sprite("garlic_gold", Modifier.fillMaxSize().padding(3.dp))
+                    H_PEPPER -> Sprite("chili", Modifier.fillMaxSize().padding(3.dp))
+                    else -> Sprite("garlic_peek", Modifier.fillMaxSize().padding(6.dp))
                 }
             }
         }

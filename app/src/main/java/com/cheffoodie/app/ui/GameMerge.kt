@@ -387,16 +387,12 @@ private fun PotCell(level: Int, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center
     ) {
         if (level > 0) {
-            GameArt(Modifier.fillMaxSize().padding(2.dp), zoom = 1.16f) { u ->
-                if (level >= 9) {
-                    // 深色底上的食材加一圈微光，别糊成一团
-                    drawCircle(
-                        Color(0x30FFCE7A), 40f * u,
-                        center = Offset(50f * u, 50f * u)
-                    )
-                }
-                mergeArt(u, level, Face.CALM)
-            }
+            Sprite(
+                id = mergeSpriteId(level),
+                modifier = Modifier.fillMaxSize().padding(3.dp),
+                // 深色底上的高级食材加一圈暖光，别糊成一团
+                glow = if (level >= 9) Color(0x2EFFCE7A) else null
+            )
         }
     }
 }
@@ -458,7 +454,7 @@ private fun MergeBurst(level: Int, token: Int, accent: Color) {
                 .scale(pop.value)
                 .size(if (rank >= 4) size * 0.42f else size * 0.34f)
         ) {
-            GameArt(Modifier.fillMaxSize()) { u -> mergeArt(u, level, Face.HAPPY) }
+            Sprite(mergeSpriteId(level), Modifier.fillMaxSize())
         }
         // 名号
         Text(

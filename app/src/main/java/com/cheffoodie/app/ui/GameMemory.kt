@@ -55,6 +55,24 @@ private val MENU_POOL = listOf(
     MenuItem("辣", "辣子鸡", Color(0xFFB33E2E))
 )
 
+/** 菜名 → 位图素材 id。没对应的图就退回原来的汉字牌。 */
+private val DISH_ART = mapOf(
+    "红烧肉" to "dish_hongshaorou",
+    "油焖虾" to "dish_youmenxia",
+    "蒸蛋" to "dish_zhengdan",
+    "炒青菜" to "dish_chaoqingcai",
+    "阳春面" to "dish_yangchunmian",
+    "例汤" to "dish_lishuitang",
+    "清蒸鱼" to "dish_qingzhengyu",
+    "麻婆豆腐" to "dish_mapodofu",
+    "口水鸡" to "dish_koushuiji",
+    "蒜泥黄瓜" to "dish_suannihuanggua",
+    "蛋炒饭" to "dish_dancaofan",
+    "辣子鸡" to "dish_laziji"
+)
+
+private val MenuItem.art: String get() = DISH_ART[name] ?: ""
+
 /** 第 N 关几对牌、给多长时间 */
 private fun memoryConfig(level: Int): Pair<Int, Int> {
     val t = tuneOf(level)
@@ -340,18 +358,22 @@ private fun MemoryCard(
             Text("菜", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Tokens.InkFaint.copy(alpha = 0.62f))
         } else {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (done) Tokens.Green.copy(alpha = 0.16f) else item.tint.copy(alpha = 0.16f))
-                        .padding(horizontal = 9.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        item.face,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (done) Tokens.Green else item.tint
-                    )
+                if (hasSprite(item.art)) {
+                    Sprite(item.art, Modifier.fillMaxWidth(0.98f).height(50.dp))
+                } else {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (done) Tokens.Green.copy(alpha = 0.16f) else item.tint.copy(alpha = 0.16f))
+                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            item.face,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (done) Tokens.Green else item.tint
+                        )
+                    }
                 }
                 Spacer(Modifier.height(3.dp))
                 Text(

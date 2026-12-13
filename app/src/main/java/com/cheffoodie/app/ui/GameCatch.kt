@@ -276,18 +276,20 @@ fun CatchOrderScreen(
                             .offset(x = w * d.x - s / 2, y = h * d.y.coerceAtMost(0.98f))
                             .size(s)
                     ) {
-                        GameArt(Modifier.fillMaxSize(), zoom = 1.3f) { u ->
-                            when (d.kind) {
-                                K_DISH -> ticketArt(u, d.dish, Face.CALM)
-                                K_RUSH -> {
-                                    starArt(u, Color(0x66F5C542), r = 34f)
-                                    ticketArt(u, d.dish, Face.HAPPY)
-                                }
-                                K_STAR -> starArt(u, Color(0xFFF5C542))
-                                K_SHIELD, K_SLOW, K_MAGNET -> boostArt(u, d.kind - 1)
-                                K_BOMB -> bombArt(u)
-                                else -> chiliArt(u, Face.ANGRY)
+                        when (d.kind) {
+                            K_DISH -> Sprite(dishSpriteId(d.dish), Modifier.fillMaxSize())
+                            // 急单：金色光圈裹一层，一眼认出值双倍
+                            K_RUSH -> Sprite(
+                                dishSpriteId(d.dish),
+                                Modifier.fillMaxSize(),
+                                glow = Color(0x66F5C542)
+                            )
+                            K_STAR, K_SHIELD, K_SLOW, K_MAGNET -> GameArt(Modifier.fillMaxSize(), zoom = 1.3f) { u ->
+                                if (d.kind == K_STAR) starArt(u, Color(0xFFF5C542))
+                                else boostArt(u, d.kind - 1)
                             }
+                            K_BOMB -> GameArt(Modifier.fillMaxSize(), zoom = 1.3f) { u -> bombArt(u) }
+                            else -> Sprite("chili", Modifier.fillMaxSize())
                         }
                     }
                 }
@@ -320,9 +322,12 @@ fun CatchOrderScreen(
                         .size(width = w * potW, height = w * potW * 0.94f),
                     contentAlignment = Alignment.Center
                 ) {
-                    GameArt(Modifier.fillMaxSize(), zoom = 1.3f) { u ->
-                        potArt(u, if (flash % 2 == 0 && lives <= 1) Face.HIT else Face.HAPPY)
-                    }
+                    Sprite(
+                        "wok",
+                        Modifier.fillMaxSize(),
+                        // 最后一条命时闪烁提醒
+                        alpha = if (flash % 2 == 0 && lives <= 1) 0.5f else 1f
+                    )
                 }
                 // 道具生效的提示
                 Row(
