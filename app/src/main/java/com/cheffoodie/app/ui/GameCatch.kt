@@ -201,10 +201,14 @@ fun CatchOrderScreen(
                             }
                         } else {
                             when (d.kind) {
-                                K_DISH -> { plates += 1; gainBase += 10 }
-                                K_BIG -> { plates += 1; bigs += 1; gainBase += 20 }
-                                K_RUSH -> { plates += 1; gainBase += 30; rushCaught += 1 }
-                                K_STAR -> gainBase += 15
+                                // 分值统一走 dropScore，别在这儿再写一遍数字
+                                K_DISH, K_BIG, K_RUSH -> {
+                                    plates += 1
+                                    if (d.kind == K_BIG) bigs += 1
+                                    if (d.kind == K_RUSH) rushCaught += 1
+                                    gainBase += dropScore(d.kind)
+                                }
+                                K_STAR -> gainBase += dropScore(d.kind)
                                 K_SHIELD -> lifeDelta += 1
                                 K_SLOW -> slowMs = 6000
                                 K_MAGNET -> magnetMs = 8000
