@@ -47,11 +47,11 @@ fun GameArt(modifier: Modifier = Modifier, zoom: Float = 1f, draw: DrawScope.(Fl
 private fun DrawScope.dot(u: Float, x: Float, y: Float, r: Float, c: Color = ART_INK) =
     drawCircle(c, radius = r * u, center = Offset(x * u, y * u))
 
-private fun DrawScope.groundShadow(u: Float, cy: Float = 88f, w: Float = 44f) =
+internal fun DrawScope.groundShadow(u: Float, cy: Float = 88f, w: Float = 44f) =
     drawOval(Color(0x15000000), Offset((50f - w / 2f) * u, (cy - 4f) * u), Size(w * u, 8.5f * u))
 
 /** 两只眼睛，按表情换形态 */
-private fun DrawScope.faceEyes(
+internal fun DrawScope.faceEyes(
     u: Float,
     face: Face,
     cy: Float = 54f,
@@ -87,13 +87,13 @@ private fun DrawScope.faceEyes(
 }
 
 /** 腮红 */
-private fun DrawScope.blush(u: Float, cy: Float = 63f, gap: Float = 19f) {
+internal fun DrawScope.blush(u: Float, cy: Float = 63f, gap: Float = 19f) {
     drawOval(ART_BLUSH, Offset((50f - gap - 4f) * u, cy * u), Size(8f * u, 5f * u))
     drawOval(ART_BLUSH, Offset((50f + gap - 4f) * u, cy * u), Size(8f * u, 5f * u))
 }
 
 /** 嘴 */
-private fun DrawScope.faceMouth(u: Float, face: Face, cy: Float = 66f) {
+internal fun DrawScope.faceMouth(u: Float, face: Face, cy: Float = 66f) {
     val tl = Offset(44.5f * u, (cy - 4.6f) * u)
     val s = Size(11f * u, 10f * u)
     when (face) {

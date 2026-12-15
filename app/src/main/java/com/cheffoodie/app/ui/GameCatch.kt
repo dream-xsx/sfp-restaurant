@@ -456,7 +456,7 @@ fun CatchOrderScreen(
 }
 
 @Composable
-private fun EffectPill(text: String, color: Color) {
+internal fun EffectPill(text: String, color: Color) {
     Text(
         text,
         fontSize = 9.5.sp,

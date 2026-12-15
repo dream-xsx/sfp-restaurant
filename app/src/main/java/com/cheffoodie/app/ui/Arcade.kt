@@ -44,7 +44,8 @@ val ARCADE_GAMES = listOf(
     ArcadeGame("merge", "叠锅", Tokens.Tomato),
     ArcadeGame("mole", "拍蒜", Tokens.Caramel),
     ArcadeGame("memory", "记菜单", Tokens.Green),
-    ArcadeGame("catch", "接单", Tokens.Gold)
+    ArcadeGame("catch", "接单", Tokens.Gold),
+    ArcadeGame("zombie", "僵尸开炮", Color(0xFF7FA968))
 )
 
 fun arcadeGameById(id: String): ArcadeGame? = ARCADE_GAMES.firstOrNull { it.id == id }
@@ -268,6 +269,7 @@ fun ArcadeGameScreen(vm: AppViewModel, gameId: String) {
         "merge" -> MergePotScreen(game, best, bestLevel, assist, onRunOver, back)
         "mole" -> TapGarlicScreen(game, best, bestLevel, assist, onRunOver, back)
         "memory" -> MenuMemoryScreen(game, best, bestLevel, assist, onRunOver, back)
+        "zombie" -> ZombieCannonScreen(game, best, bestLevel, assist, onRunOver, back)
         else -> CatchOrderScreen(game, best, bestLevel, assist, onRunOver, back)
     }
 }

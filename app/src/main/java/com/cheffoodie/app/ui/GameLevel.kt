@@ -358,11 +358,13 @@ fun AssistCallCard(
     }
 }
 
-/** 大厅与结算卡上的小图标：用同一套可爱素材，不再拿汉字顶替 */fun androidx.compose.ui.graphics.drawscope.DrawScope.gameMarkArt(u: Float, gameId: String) {
+/** 大厅与结算卡上的小图标：用同一套可爱素材，不再拿汉字顶替 */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.gameMarkArt(u: Float, gameId: String) {
     when (gameId) {
         "merge" -> potArt(u, Face.HAPPY, gold = true)
         "mole" -> garlicArt(u, Face.HAPPY)
         "memory" -> ticketArt(u, 0, Face.HAPPY)
+        "zombie" -> zombArt(u, Z_WALK, Face.ANGRY)
         else -> potArt(u, Face.HAPPY)
     }
 }
