@@ -17,12 +17,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,16 +40,16 @@ import com.cheffoodie.app.AppViewModel
 import com.cheffoodie.app.data.ArcadeScore
 
 /**
- * 灶台边的四款小游戏。
- * 玩法全在界面里，这里不放说明文案 —— 打开就玩，成绩进厨房的榜。
+ * 灶台边的小游戏。
+ * 玩法全在界面里，这里不放正经说明文案 —— 打开就玩，成绩进各自的榜。
  */
 data class ArcadeGame(val id: String, val name: String, val accent: Color)
 
 val ARCADE_GAMES = listOf(
-    ArcadeGame("merge", "叠锅", Tokens.Tomato),
+    ArcadeGame("merge", "合成", Tokens.Tomato),
     ArcadeGame("mole", "拍蒜", Tokens.Caramel),
     ArcadeGame("memory", "记菜单", Tokens.Green),
-    ArcadeGame("catch", "接单", Tokens.Gold),
+    ArcadeGame("catch", "哐哐吃", Tokens.Gold),
     ArcadeGame("zombie", "僵尸开炮", Color(0xFF7FA968))
 )
 
@@ -67,7 +72,7 @@ fun ArcadeHubScreen(vm: AppViewModel) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
         ) {
-            KitchenBoard(board = board, myName = vm.myName)
+            GameBoard(board = board, myName = vm.myName)
             Spacer(Modifier.height(14.dp))
 
             ARCADE_GAMES.chunked(2).forEach { row ->
@@ -92,21 +97,21 @@ fun ArcadeHubScreen(vm: AppViewModel) {
     }
 }
 
-/** 厨房总榜：四款加起来算总分，自己那一行标出来 */
+/**
+ * 各游戏独立榜：每款各记自己的分数与关数，取前五。
+ * 顶部一个横向的游戏切换条，自己那一行高亮。
+ */
 @Composable
-private fun KitchenBoard(board: Map<String, List<ArcadeScore>>, myName: String) {
-    val totals = LinkedHashMap<String, Int>()
-    val gamesOf = LinkedHashMap<String, Int>()
-    board.values.forEach { list ->
-        list.forEach { e ->
-            if (e.name.isBlank()) return@forEach
-            totals[e.name] = (totals[e.name] ?: 0) + e.score
-            gamesOf[e.name] = (gamesOf[e.name] ?: 0) + 1
-        }
+private fun GameBoard(board: Map<String, List<ArcadeScore>>, myName: String) {
+    var selected by remember { mutableStateOf(ARCADE_GAMES.first().id) }
+    val game = arcadeGameById(selected) ?: ARCADE_GAMES.first()
+    // 每款游戏按分数降序取前五；每一局是一条记录，玩家名一并显示
+    val rows = remember(board, selected) {
+        (board[selected] ?: emptyList())
+            .filter { it.name.isNotBlank() }
+            .sortedWith(compareByDescending<ArcadeScore> { it.score }.thenByDescending { it.level })
+            .take(5)
     }
-    val rows = totals.entries
-        .sortedByDescending { it.value }
-        .take(5)
 
     Box(
         Modifier
@@ -117,21 +122,43 @@ private fun KitchenBoard(board: Map<String, List<ArcadeScore>>, myName: String) 
     ) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("厨房榜", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
+                Text("各游戏榜", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
                 Spacer(Modifier.weight(1f))
                 GameArt(Modifier.size(26.dp)) { u -> starArt(u, Color(0xFFF5C542)) }
             }
             Spacer(Modifier.height(10.dp))
+            // 游戏切换条
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ARCADE_GAMES.forEach { g ->
+                    val on = g.id == selected
+                    Text(
+                        g.name,
+                        fontSize = 10.5.sp,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                        color = if (on) Color.White else Tokens.InkSoft,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(Tokens.RChip))
+                            .background(if (on) g.accent else Color.White.copy(alpha = 0.55f))
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
             if (rows.isEmpty()) {
-                Text("还没有人上榜", fontSize = 12.sp, color = Tokens.InkFaint)
+                Text("这款还没人上榜，来当第一个", fontSize = 12.sp, color = Tokens.InkFaint)
             } else {
-                rows.forEachIndexed { i, (name, total) ->
+                rows.forEachIndexed { i, e ->
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .background(
-                                if (name == myName) Color.White.copy(alpha = 0.72f) else Color.Transparent
+                                if (e.name == myName) Color.White.copy(alpha = 0.72f) else Color.Transparent
                             )
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -149,24 +176,24 @@ private fun KitchenBoard(board: Map<String, List<ArcadeScore>>, myName: String) 
                             modifier = Modifier.width(18.dp)
                         )
                         Text(
-                            name,
+                            e.name,
                             fontSize = 13.sp,
-                            fontWeight = if (name == myName) FontWeight.Bold else FontWeight.Medium,
+                            fontWeight = if (e.name == myName) FontWeight.Bold else FontWeight.Medium,
                             color = Tokens.Ink,
                             modifier = Modifier.weight(1f)
                         )
+                        // 哐哐吃存的是坚持时长，其余是到达关卡
                         Text(
-                            // 各游戏「关卡」的含义不一样（接单存的是时长），这里只报玩了几项
-                            "${gamesOf[name] ?: 0} 项",
+                            if (game.id == "catch") fmtDur(e.level) else "第 ${e.level} 关",
                             fontSize = 10.sp,
                             color = Tokens.InkFaint
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            "$total",
+                            "${e.score}",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Tokens.TomatoDeep
+                            color = game.accent
                         )
                     }
                 }
@@ -228,7 +255,7 @@ private fun GameTile(
                 Text(
                     when {
                         bestLevel <= 0 -> "分"
-                        // 接单是单关无尽局，纪录存的是坚持的秒数
+                        // 哐哐吃是单关无尽局，纪录存的是坚持的秒数
                         game.id == "catch" -> "分 · 最长 ${fmtDur(bestLevel)}"
                         else -> "分 · 第 $bestLevel 关"
                     },
@@ -266,11 +293,11 @@ fun ArcadeGameScreen(vm: AppViewModel, gameId: String) {
     )
 
     when (game.id) {
-        "merge" -> MergePotScreen(game, best, bestLevel, assist, onRunOver, back)
-        "mole" -> TapGarlicScreen(game, best, bestLevel, assist, onRunOver, back)
-        "memory" -> MenuMemoryScreen(game, best, bestLevel, assist, onRunOver, back)
-        "zombie" -> ZombieCannonScreen(game, best, bestLevel, assist, onRunOver, back)
-        else -> CatchOrderScreen(game, best, bestLevel, assist, onRunOver, back)
+        "merge" -> MergePotScreen(game, best, bestLevel, assist, vm.soundOn, onRunOver, back)
+        "mole" -> TapGarlicScreen(game, best, bestLevel, assist, vm.soundOn, onRunOver, back)
+        "memory" -> MenuMemoryScreen(game, best, bestLevel, assist, vm.soundOn, onRunOver, back)
+        "zombie" -> ZombieCannonScreen(game, best, bestLevel, assist, vm.soundOn, onRunOver, back)
+        else -> CatchOrderScreen(game, best, bestLevel, assist, vm.soundOn, onRunOver, back)
     }
 }
 

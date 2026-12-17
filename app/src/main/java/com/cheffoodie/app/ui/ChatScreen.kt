@@ -113,11 +113,15 @@ fun ChatScreen(vm: AppViewModel) {
     ) { uri -> if (uri != null) vm.sendImageFromUri(uri) }
 
     LaunchedEffect(Unit) { vm.refreshChat() }
-    LaunchedEffect(vm.chat.size) {
-        if (vm.chat.isNotEmpty()) listState.animateScrollToItem(vm.chat.lastIndex)
-    }
-
     val rows = remember(vm.chat) { buildRows(vm.chat) }
+    // 发送后列表会往上跑：根因是 rows 里夹了时间分段，vm.chat.lastIndex 已经不是最后一行。
+    // 以 rows 的真实末行索引为准；用最后一条消息 id 当 key，避免分段插入时漏滚。
+    val lastRowKey = rows.lastOrNull()?.let { r ->
+        when (r) { is ChatRow.Msg -> r.m.id; is ChatRow.Seg -> "seg-${r.at}" }
+    }
+    LaunchedEffect(lastRowKey) {
+        if (rows.isNotEmpty()) listState.animateScrollToItem(rows.lastIndex)
+    }
 
     Column(Modifier.fillMaxSize().background(Tokens.Cream)) {
         AppTopBar(

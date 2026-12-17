@@ -101,10 +101,10 @@ data class AssistBridge(
 
 /** 状态之外的说明：只写一句，不解释功能 */
 private fun assistHint(state: String): String = when (state) {
-    "no" -> "搭子这次没空"
-    "timeout" -> "没人应"
-    "busy" -> "对方也卡着呢"
-    "offline" -> "没连上云端"
+    "no" -> "搭子装没看见"
+    "timeout" -> "喊破喉咙也没人应"
+    "busy" -> "对方自己也在手忙脚乱"
+    "offline" -> "网断了，搭子听不见"
     else -> ""
 }
 
@@ -122,7 +122,7 @@ fun AssistEntry(
             Spacer(Modifier.height(6.dp))
         }
         SecondaryButton(
-            text = if (bridge.state == "wait") "等搭子点头…" else "喊搭子助力",
+            text = if (bridge.state == "wait") "跪求搭子中…" else "喊搭子救场",
             modifier = Modifier.fillMaxWidth(),
             enabled = bridge.state != "wait",
             tone = accent,
@@ -214,9 +214,9 @@ fun LevelClearCard(
         padding = 22.dp
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-            Text("过了", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = accent)
+            Text("过啦！", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = accent)
             Spacer(Modifier.height(6.dp))
-            Text("第 $level 关", fontSize = 13.sp, color = Tokens.InkSoft)
+            Text("第 $level 关，你行", fontSize = 13.sp, color = Tokens.InkSoft)
             Spacer(Modifier.height(14.dp))
             Row(
                 Modifier
@@ -227,7 +227,7 @@ fun LevelClearCard(
                 Text(gained, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = accent)
             }
             Spacer(Modifier.height(20.dp))
-            PrimaryButton(text = "下一关", modifier = Modifier.fillMaxWidth(), tone = accent, onClick = onNext)
+            PrimaryButton(text = "继续浪", modifier = Modifier.fillMaxWidth(), tone = accent, onClick = onNext)
         }
     }
 }
@@ -291,9 +291,9 @@ fun RunOverCard(
             AssistEntry(bridge = assist, level = level, accent = game.accent)
         }
         Spacer(Modifier.height(18.dp))
-        PrimaryButton(text = "再来", modifier = Modifier.fillMaxWidth(), tone = game.accent, onClick = onRetry)
+        PrimaryButton(text = "不服再来", modifier = Modifier.fillMaxWidth(), tone = game.accent, onClick = onRetry)
         Spacer(Modifier.height(10.dp))
-        SecondaryButton(text = "退出", modifier = Modifier.fillMaxWidth(), tone = game.accent, onClick = onExit)
+        SecondaryButton(text = "先撤", modifier = Modifier.fillMaxWidth(), tone = game.accent, onClick = onExit)
     }
 }
 
@@ -330,18 +330,18 @@ fun AssistCallCard(
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    "${req.from} 卡在「$gameName」",
+                    "${req.from} 卡在「$gameName」了",
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = Tokens.Ink
                 )
-                Text("等你搭把手", fontSize = 11.sp, color = Tokens.InkSoft)
+                Text("快去捞一把，人家快哭了", fontSize = 11.sp, color = Tokens.InkSoft)
             }
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryButton(
-                text = "拉一把",
+                PrimaryButton(
+                    text = "救一把",
                 modifier = Modifier.weight(1f),
                 tone = Tokens.Tomato,
                 height = 42.dp,
@@ -365,6 +365,6 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.gameMarkArt(u: Float, gameI
         "mole" -> garlicArt(u, Face.HAPPY)
         "memory" -> ticketArt(u, 0, Face.HAPPY)
         "zombie" -> zombArt(u, Z_WALK, Face.ANGRY)
-        else -> potArt(u, Face.HAPPY)
+        else -> fatBoyArt(u, Face.HAPPY)   // 哐哐吃：胖孩子
     }
 }

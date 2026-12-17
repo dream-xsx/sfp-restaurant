@@ -1088,7 +1088,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // POST /api/kitchen/:code/arcade  {game, name, score, level}
-    // 小游戏成绩上报：同一个人只保留最好的一条，榜单按分数排，最多 20 条
+    // 小游戏成绩上报：每款游戏独立成榜，每一局算一条记录（带玩家名+分数+关数），各榜取前五
     if (parts[3] === 'arcade' && parts.length === 4 && req.method === 'POST') {
       const body = await readBody(req);
       const game = String(body.game || '').replace(/[^a-z0-9_]/gi, '').slice(0, 12);
@@ -1096,26 +1096,14 @@ const server = http.createServer(async (req, res) => {
       const name = String(body.name || '').trim().slice(0, 12) || '无名';
       const score = Math.max(0, Math.min(999999, Math.floor(Number(body.score) || 0)));
       const level = Math.max(0, Math.min(999, Math.floor(Number(body.level) || 0)));
+      if (score <= 0) return send(res, 200, { ok: true, arcade: arcadeOf(k) });
 
       const arcade = arcadeOf(k);
       const board = Array.isArray(arcade[game]) ? arcade[game] : [];
-      const idx = board.findIndex((e) => e && e.name === name);
-      if (idx >= 0) {
-        const cur = board[idx];
-        // 只往好的方向改：分数或关卡更高才覆盖，避免手滑把纪录刷低
-        if (score > cur.score || level > cur.level) {
-          board[idx] = {
-            name,
-            score: Math.max(score, Number(cur.score) || 0),
-            level: Math.max(level, Number(cur.level) || 0),
-            at: nowMs()
-          };
-        }
-      } else {
-        board.push({ name, score, level, at: nowMs() });
-      }
+      // 每一局一条新记录；同一玩家可占多条榜位，各榜按分数取前五
+      board.push({ name, score, level, at: nowMs() });
       board.sort((a, b) => (b.score - a.score) || (b.level - a.level));
-      arcade[game] = board.slice(0, 20);
+      arcade[game] = board.slice(0, 5);
       save();
       return send(res, 200, { ok: true, arcade });
     }

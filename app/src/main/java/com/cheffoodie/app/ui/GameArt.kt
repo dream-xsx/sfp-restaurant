@@ -571,6 +571,68 @@ fun DrawScope.bombArt(u: Float) {
     faceMouth(u, Face.ANGRY, 68f)
 }
 
+/**
+ * 胖孩子：哐哐吃的接单主角（原来的锅改成它）。
+ * 圆滚滚的身子 + 大围裙 + 张开的双手，Q 版三笔五官，小尺寸也认得出。
+ * 位图素材到位前用它兜底。
+ */
+fun DrawScope.fatBoyArt(u: Float, face: Face = Face.HAPPY, glow: Boolean = false) {
+    groundShadow(u, 92f, 52f)
+    if (glow) {
+        drawCircle(Color(0x55FFD34D), radius = 46f * u, center = Offset(50f * u, 54f * u))
+    }
+    // 张开的双手
+    drawLine(Color(0xFFF0C7A0), Offset(22f * u, 62f * u), Offset(8f * u, 48f * u), 8f * u, StrokeCap.Round)
+    drawLine(Color(0xFFF0C7A0), Offset(78f * u, 62f * u), Offset(92f * u, 48f * u), 8f * u, StrokeCap.Round)
+    drawCircle(Color(0xFFF0C7A0), 6f * u, Offset(7f * u, 47f * u))
+    drawCircle(Color(0xFFF0C7A0), 6f * u, Offset(93f * u, 47f * u))
+    // 圆滚滚的身子
+    drawOval(Color(0xFFF6D6B4), Offset(20f * u, 22f * u), Size(60f * u, 64f * u))
+    drawOval(Color(0xFFE0AE86), Offset(20f * u, 22f * u), Size(60f * u, 64f * u), style = Stroke(1.6f * u))
+    // 红围裙
+    drawRoundRect(
+        Color(0xFFE5644C), Offset(29f * u, 56f * u), Size(42f * u, 28f * u),
+        CornerRadius(10f * u)
+    )
+    drawLine(Color(0xFFB94836), Offset(35f * u, 58f * u), Offset(35f * u, 66f * u), 2.2f * u)
+    drawLine(Color(0xFFB94836), Offset(65f * u, 58f * u), Offset(65f * u, 66f * u), 2.2f * u)
+    // 一撮呆毛
+    drawPath(
+        Path().apply { moveTo(50f * u, 22f * u); quadraticBezierTo(54f * u, 12f * u, 47f * u, 9f * u) },
+        ART_INK, style = Stroke(2.2f * u, cap = StrokeCap.Round)
+    )
+    blush(u, 44f, 15f)
+    faceEyes(u, face, cy = 38f, gap = 9f, r = 3.4f)
+    faceMouth(u, face, 48f)
+}
+
+/** 黄焖土豆：哐哐吃里的隐藏菜品，金灿灿一碗，+100 分 */
+fun DrawScope.potatoArt(u: Float, sparkle: Float = 0f) {
+    groundShadow(u, 90f, 40f)
+    if (sparkle > 0f) {
+        drawCircle(Color(0x66FFD34D), radius = (40f + sparkle * 10f) * u, center = Offset(50f * u, 52f * u))
+    }
+    // 碗
+    drawArc(Color(0xFFF1E3CE), 0f, 180f, true, Offset(22f * u, 42f * u), Size(56f * u, 44f * u))
+    drawArc(Color(0xFFC9A279), 0f, 180f, false, Offset(22f * u, 42f * u), Size(56f * u, 44f * u), style = Stroke(1.6f * u))
+    drawRoundRect(Color(0xFFD9B58A), Offset(20f * u, 62f * u), Size(60f * u, 5f * u), CornerRadius(2.5f * u))
+    // 金黄土豆块
+    listOf(38f to 50f, 55f to 46f, 48f to 58f, 64f to 56f).forEach { (x, y) ->
+        drawRoundRect(Color(0xFFF2B93B), Offset((x - 7f) * u, (y - 6f) * u), Size(14f * u, 12f * u), CornerRadius(5f * u))
+        drawRoundRect(Color(0xFFC98A1E), Offset((x - 7f) * u, (y - 6f) * u), Size(14f * u, 12f * u), CornerRadius(5f * u), style = Stroke(1f * u))
+    }
+    // 葱花
+    listOf(44f to 44f, 60f to 50f, 52f to 54f).forEach { (x, y) ->
+        drawCircle(Color(0xFF6FA85E), 2f * u, Offset(x * u, y * u))
+    }
+    // 闪星光点
+    if (sparkle > 0f) {
+        listOf(26f to 24f, 74f to 30f, 50f to 16f).forEachIndexed { i, (x, y) ->
+            starArt(u, Color(0xFFFFF3B0).copy(alpha = sparkle), r = (5f + i), cx = x, cy = y)
+        }
+    }
+}
+
 /** 小地图上的呼吸光晕，用在「可点」状态上 */
 fun DrawScope.glowRing(u: Float, color: Color, r: Float, alpha: Float) {
     drawCircle(color.copy(alpha = alpha * 0.5f), radius = r * u, center = Offset(50f * u, 50f * u), style = Stroke(3f * u))

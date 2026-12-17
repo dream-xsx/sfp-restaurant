@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlin.random.Random
+import com.cheffoodie.app.data.Sound
 
 /** 菜单池：每道菜一个正脸字和配色，牌越多抽得越往后 */
 private data class MenuItem(val face: String, val name: String, val tint: Color)
@@ -83,7 +84,8 @@ private val MenuItem.art: String get() = DISH_ART[name] ?: ""
 private fun memoryConfig(level: Int): Pair<Int, Int> {
     val lv = level.coerceAtLeast(1)
     val pairs = (3 + (lv - 1) / 2).coerceAtMost(9)
-    val secs = (28 - (lv - 1) * 3 / 2).coerceAtLeast(18)
+    // 时间稍微放宽：多给几秒，但目标对数照旧往上涨
+    val secs = (34 - (lv - 1) * 3 / 2).coerceAtLeast(22)
     return pairs to secs
 }
 
@@ -96,6 +98,7 @@ fun MenuMemoryScreen(
     best: Int,
     bestLevel: Int,
     assist: AssistBridge,
+    soundOn: Boolean,
     onRunOver: (Int, Int) -> Boolean,
     onBack: () -> Unit
 ) {
@@ -112,6 +115,7 @@ fun MenuMemoryScreen(
     var leftMs by remember { mutableIntStateOf(60_000) }
     var runId by remember { mutableIntStateOf(0) }
     var isNew by remember { mutableStateOf(false) }
+    var submitted by remember { mutableStateOf(false) }
     var clearGain by remember { mutableStateOf("") }
     // 这一局已经用掉搭子的助力了：每局只能复活一次
     var assistUsed by remember { mutableStateOf(false) }
@@ -138,16 +142,27 @@ fun MenuMemoryScreen(
         level = 1
         score = 0
         isNew = false
+        submitted = false
         assistUsed = false
         // 上一局没人应下来的求助别带进新的一局
         if (assist.state == "ok") assist.consume()
         deal(1)
+        Sound.play(Sound.Cue.START, force = soundOn)
     }
 
     fun finish() {
         if (phase == GamePhase.OVER) return
         phase = GamePhase.OVER
+        Sound.play(Sound.Cue.OVER, force = soundOn)
         isNew = onRunOver(score, level)
+        submitted = true
+    }
+
+    /** 中途退出：按当前分数结算进榜 */
+    fun exit() {
+        if (!submitted && score > 0) onRunOver(score, level)
+        submitted = true
+        onBack()
     }
 
     /** 搭子点头了：这一关的牌原样留着，补一段时间接着记 */
@@ -188,8 +203,10 @@ fun MenuMemoryScreen(
                 val add = 8 + chain * 2
                 score += add
                 levelScore += add
+                Sound.play(Sound.Cue.HIT, force = soundOn)
                 flipped = emptyList()
                 if (matched.size == deck.size) {
+                    Sound.play(Sound.Cue.CLEAR, force = soundOn)
                     // 零失误额外奖 20 分：鼓励「记一遍就全对」而不是靠反复试
                     val perfect = misses == 0
                     if (perfect) {
@@ -220,12 +237,13 @@ fun MenuMemoryScreen(
         if (phase != GamePhase.PLAY) return
         if (i in matched || i in flipped || flipped.size >= 2) return
         flipped = flipped + i
+        Sound.play(Sound.Cue.FLIP, force = soundOn)
     }
 
     GameScaffold(
         game = game,
         best = best,
-        onBack = onBack,
+        onBack = { exit() },
         level = level,
         hud = {
             GameChip("第 $level 关", "${matched.size / 2}/$pairs", accent = game.accent)
@@ -246,7 +264,7 @@ fun MenuMemoryScreen(
                 {
                     RunOverCard(
                         game = game,
-                        title = if (leftMs <= 0) "时间到了" else "记不住了",
+                        title = if (leftMs <= 0) "脑容量不够啦" else "这菜记不住",
                         score = score,
                         level = level,
                         bestScore = best,
@@ -255,7 +273,7 @@ fun MenuMemoryScreen(
                         note = "第 $level 关 $moves 步收走 ${matched.size / 2} 对。",
                         assist = if (assistUsed) null else assist,
                         onRetry = { startRun() },
-                        onExit = onBack
+                        onExit = { exit() }
                     )
                 }
             }
@@ -278,9 +296,10 @@ fun MenuMemoryScreen(
         if (phase == GamePhase.INTRO) {
             LevelBanner(
                 level = 1,
-                goal = "${memoryConfig(1).first} 对牌 · ${memoryConfig(1).second} 秒",
+                goal = "${memoryConfig(1).first} 对菜牌 · 记不住就等着挨骂",
                 accent = game.accent,
-                startLabel = "上菜",
+                title = "记性好吗？",
+                startLabel = "亮牌吧",
                 onStart = { startRun() }
             )
         }

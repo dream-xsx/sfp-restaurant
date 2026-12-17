@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.random.Random
+import com.cheffoodie.app.data.Sound
 
 private const val H_GARLIC = 1
 private const val H_GOLD = 2
@@ -58,12 +59,12 @@ private data class Hole(val kind: Int, val token: Int)
 
 enum class GamePhase { INTRO, PLAY, CLEAR, OVER }
 
-/** 每关时长与目标：第四关起明显收紧，第七关放水 */
+/** 每关时长与目标：稍微放宽时长、抬高目标，过关不再一眨眼就到 */
 private fun moleConfig(level: Int): Triple<Int, Int, Float> {
     val t = tuneOf(level)
-    val ms = (30_000 * t.margin).toInt().coerceAtLeast(20_000)
-    val goal = 22 + t.tier * 10
-    val rate = (0.12f + t.tier * 0.028f).coerceAtMost(0.34f)
+    val ms = (38_000 * t.margin).toInt().coerceAtLeast(26_000)
+    val goal = 30 + t.tier * 12
+    val rate = (0.13f + t.tier * 0.028f).coerceAtMost(0.34f)
     return Triple(ms, goal, rate)
 }
 
@@ -73,6 +74,7 @@ fun TapGarlicScreen(
     best: Int,
     bestLevel: Int,
     assist: AssistBridge,
+    soundOn: Boolean,
     onRunOver: (Int, Int) -> Boolean,
     onBack: () -> Unit
 ) {
@@ -92,6 +94,7 @@ fun TapGarlicScreen(
     var stampText by remember { mutableStateOf(List(9) { "" }) }
     var runId by remember { mutableIntStateOf(0) }
     var isNew by remember { mutableStateOf(false) }
+    var submitted by remember { mutableStateOf(false) }
     var clearGain by remember { mutableStateOf("") }
     // 这一局已经用掉搭子的助力了：每局只能复活一次
     var assistUsed by remember { mutableStateOf(false) }
@@ -104,7 +107,7 @@ fun TapGarlicScreen(
     fun startRun() {
         level = 1; score = 0; levelScore = 0; combo = 0; maxCombo = 0
         garlicHit = 0; pepperHit = 0; goldHit = 0; feverMs = 0
-        isNew = false
+        isNew = false; submitted = false
         leftMs = moleConfig(1).first
         holes = List(9) { Hole(0, 0) }
         stampAt = List(9) { 0 }
@@ -113,6 +116,7 @@ fun TapGarlicScreen(
         // 上一局没人应下来的求助别带进新的一局
         if (assist.state == "ok") assist.consume()
         runId += 1
+        Sound.play(Sound.Cue.START, force = soundOn)
         phase = GamePhase.PLAY
     }
 
@@ -133,7 +137,16 @@ fun TapGarlicScreen(
         if (phase == GamePhase.OVER) return
         phase = GamePhase.OVER
         holes = List(9) { Hole(0, 0) }
+        Sound.play(Sound.Cue.OVER, force = soundOn)
         isNew = onRunOver(score, level)
+        submitted = true
+    }
+
+    /** 中途退出：按当前分数结算进榜 */
+    fun exit() {
+        if (!submitted && score > 0) onRunOver(score, level)
+        submitted = true
+        onBack()
     }
 
     /** 搭子点头了：时间补回来接着拍，洞里的东西清空不算漏 */
@@ -158,6 +171,7 @@ fun TapGarlicScreen(
         phase = GamePhase.CLEAR
         clearGain = "本关 ${levelScore} 分"
         holes = List(9) { Hole(0, 0) }
+        Sound.play(Sound.Cue.CLEAR, force = soundOn)
     }
 
     // 倒计时
@@ -226,6 +240,7 @@ fun TapGarlicScreen(
                 levelScore += add
                 stampText = stampText.toMutableList().also { it[i] = "+$add" }
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                Sound.play(Sound.Cue.HIT, force = soundOn)
             }
             H_GOLD -> {
                 goldHit += 1
@@ -234,6 +249,7 @@ fun TapGarlicScreen(
                 levelScore += 6
                 stampText = stampText.toMutableList().also { it[i] = "+6" }
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                Sound.play(Sound.Cue.ITEM, force = soundOn)
             }
             H_PEPPER -> {
                 pepperHit += 1
@@ -243,6 +259,7 @@ fun TapGarlicScreen(
                 levelScore = (levelScore - 3).coerceAtLeast(0)
                 stampText = stampText.toMutableList().also { it[i] = "-3" }
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                Sound.play(Sound.Cue.MISS, force = soundOn)
             }
             H_PEEK -> {
                 // 假动作：缩回去的那一下才算数，点到了白点，断连击不扣分
@@ -267,7 +284,7 @@ fun TapGarlicScreen(
     GameScaffold(
         game = game,
         best = best,
-        onBack = onBack,
+        onBack = { exit() },
         level = if (phase == GamePhase.INTRO) 1 else level,
         hud = {
             GameChip("第 $level 关", "$levelScore/${cfg.second}", accent = game.accent)
@@ -296,7 +313,7 @@ fun TapGarlicScreen(
                 {
                     RunOverCard(
                         game = game,
-                        title = if (level <= 1) "没拍够" else "到这儿了",
+                        title = if (level <= 1) "蒜没拍够，手先酸了" else "拍到手抽筋",
                         score = score,
                         level = level,
                         bestScore = best,
@@ -308,7 +325,7 @@ fun TapGarlicScreen(
                             "，最长连击 $maxCombo。",
                         assist = if (assistUsed) null else assist,
                         onRetry = { startRun() },
-                        onExit = onBack
+                        onExit = { exit() }
                     )
                 }
             }
@@ -328,9 +345,10 @@ fun TapGarlicScreen(
         if (phase == GamePhase.INTRO) {
             LevelBanner(
                 level = 1,
-                goal = "${moleConfig(1).first / 1000} 秒内拍到 ${moleConfig(1).second} 分",
+                goal = "金蒜别放过，辣椒是老板放的陷阱！${moleConfig(1).second} 分过关",
                 accent = game.accent,
-                startLabel = "开拍",
+                title = "拍它！",
+                startLabel = "抡起小手",
                 onStart = { startRun() }
             )
         }

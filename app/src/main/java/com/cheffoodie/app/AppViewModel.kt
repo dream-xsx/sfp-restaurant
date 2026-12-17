@@ -240,15 +240,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             arcadeBestLevel = arcadeBestLevel + (gameId to level)
             store.saveArcadeLevel(arcadeBestLevel)
         }
-        // 报的是「本机最好那一次」，不是这一局——否则中途一局打崩会把榜上的分刷低
+        // 每一局按当前分数结算进榜（退出也结算），榜单自己按分数取前五
         val c = cloud
         val code = kitchen.code
         if (c != null && code.isNotBlank()) {
             val name = myName
-            val bestScore = arcadeBest[gameId] ?: score
-            val bestLevel = arcadeBestLevel[gameId] ?: level
             viewModelScope.launch {
-                val ok = runCatching { c.pushArcade(code, gameId, name, bestScore, bestLevel) }
+                val ok = runCatching { c.pushArcade(code, gameId, name, score, level) }
                     .getOrDefault(false)
                 if (ok) refreshArcade()
             }

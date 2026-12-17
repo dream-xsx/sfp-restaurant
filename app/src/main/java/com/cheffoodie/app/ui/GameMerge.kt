@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import com.cheffoodie.app.data.Sound
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -67,10 +68,9 @@ private val RARE_WORDS = mapOf(
 )
 
 /**
- * 每关的目标分。第 1 关就要 120 分 —— 大约四十来步，
- * 意味着玩家在过关前基本能合到虾，先尝到稀有奖励的甜头。
+ * 每关的目标分。首关抬到 180，后面每档再多一截 —— 过关不再几十步就到。
  */
-private fun mergeGoal(level: Int): Int = 120 + tuneOf(level).tier * 120
+private fun mergeGoal(level: Int): Int = 180 + tuneOf(level).tier * 150
 
 /** 一步的结果：新棋盘、得分、本步新合成的最高等级、合成次数 */
 private data class SlideResult(
@@ -164,6 +164,7 @@ fun MergePotScreen(
     best: Int,
     bestLevel: Int,
     assist: AssistBridge,
+    soundOn: Boolean,
     onRunOver: (Int, Int) -> Boolean,
     onBack: () -> Unit
 ) {
@@ -177,6 +178,7 @@ fun MergePotScreen(
     var burstToken by remember { mutableIntStateOf(0) }
     var clearGain by remember { mutableStateOf("") }
     var chainPop by remember { mutableIntStateOf(0) }
+    var submitted by remember { mutableStateOf(false) }
     // 达标但刚好合出稀有食材：等奖励演完再过关，别让结算卡把它盖住
     var pendingClear by remember { mutableStateOf(false) }
     // 这一局已经用掉搭子的助力了：每局只能复活一次
@@ -192,12 +194,13 @@ fun MergePotScreen(
 
     fun startRun() {
         score = 0; levelScore = 0; level = 1
-        isNew = false
+        isNew = false; submitted = false
         burstLevel = 0; chainPop = 0; pendingClear = false
         assistUsed = false
         // 上一局没人应下来的求助别带进新的一局
         if (assist.state == "ok") assist.consume()
         boardSetup()
+        Sound.play(Sound.Cue.START, force = soundOn)
         phase = GamePhase.PLAY
     }
 
@@ -212,7 +215,16 @@ fun MergePotScreen(
     fun finish() {
         pendingClear = false
         phase = GamePhase.OVER
+        Sound.play(Sound.Cue.OVER, force = soundOn)
         isNew = onRunOver(score, level)
+        submitted = true
+    }
+
+    /** 中途退出：按当前分数结算进榜 */
+    fun exit() {
+        if (!submitted && score > 0) onRunOver(score, level)
+        submitted = true
+        onBack()
     }
 
     /** 搭子点头了：锅满了动不了，把里头最小的四样舀出来，盘面就又能转了 */
@@ -251,6 +263,7 @@ fun MergePotScreen(
         if (r.topMade >= 5) {
             burstLevel = r.topMade
             burstToken += 1
+            Sound.play(Sound.Cue.MERGE, force = soundOn)
             when {
                 r.topMade >= MAX_LEVEL -> haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 r.topMade >= 7 -> haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -263,6 +276,7 @@ fun MergePotScreen(
                 pendingClear = true
             } else {
                 clearGain = "本关 ${levelScore} 分"
+                Sound.play(Sound.Cue.CLEAR, force = soundOn)
                 phase = GamePhase.CLEAR
             }
         }
@@ -295,7 +309,7 @@ fun MergePotScreen(
     GameScaffold(
         game = game,
         best = best,
-        onBack = onBack,
+        onBack = { exit() },
         level = level,
         hud = {
             GameChip("第 $level 关", "$levelScore/${mergeGoal(level)}", accent = game.accent)
@@ -318,7 +332,7 @@ fun MergePotScreen(
                 {
                     RunOverCard(
                         game = game,
-                        title = "锅装满了",
+                        title = "锅满得放不下了",
                         score = score,
                         level = level,
                         bestScore = best,
@@ -327,7 +341,7 @@ fun MergePotScreen(
                         note = "最高叠到「${POT_LABELS[(topLevel(board) - 1).coerceIn(0, MAX_LEVEL - 1)]}」。",
                         assist = if (assistUsed) null else assist,
                         onRetry = { startRun() },
-                        onExit = onBack
+                        onExit = { exit() }
                     )
                 }
             }
@@ -343,9 +357,10 @@ fun MergePotScreen(
         if (phase == GamePhase.INTRO) {
             LevelBanner(
                 level = 1,
-                goal = "合到 ${mergeGoal(1)} 分进下一关",
+                goal = "一样一样的凑，凑到 ${mergeGoal(1)} 分开席",
                 accent = game.accent,
-                startLabel = "开锅",
+                title = "合点啥？",
+                startLabel = "开锅咯",
                 onStart = { startRun() }
             )
         }

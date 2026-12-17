@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import kotlin.math.abs
 import kotlin.random.Random
+import com.cheffoodie.app.data.Sound
 
 // ————————————————————— 数值 —————————————————————
 
@@ -121,6 +122,7 @@ fun ZombieCannonScreen(
     best: Int,
     bestLevel: Int,
     assist: AssistBridge,
+    soundOn: Boolean,
     onRunOver: (Int, Int) -> Boolean,
     onBack: () -> Unit
 ) {
@@ -139,6 +141,7 @@ fun ZombieCannonScreen(
     var pickFx by remember { mutableIntStateOf(0) }
     var runId by remember { mutableIntStateOf(0) }
     var isNew by remember { mutableStateOf(false) }
+    var submitted by remember { mutableStateOf(false) }
     var assistUsed by remember { mutableStateOf(false) }
     var popGain by remember { mutableIntStateOf(0) }
     var popToken by remember { mutableIntStateOf(0) }
@@ -153,10 +156,11 @@ fun ZombieCannonScreen(
         killed = 0; spawned = 0; gunLevel = 1; critPct = 0
         rapidLv = 0; wallLv = 0; wallAcc = 0f
         mobs = emptyList(); shots = emptyList()
-        isNew = false; assistUsed = false; popGain = 0
+        isNew = false; submitted = false; assistUsed = false; popGain = 0
         offers = List(3) { Z_SKILLS[it] }
         if (assist.state == "ok") assist.consume()
         runId += 1
+        Sound.play(Sound.Cue.START, force = soundOn)
         phase = GamePhase.PLAY
     }
 
@@ -174,7 +178,16 @@ fun ZombieCannonScreen(
         if (phase == GamePhase.OVER) return
         phase = GamePhase.OVER
         mobs = emptyList(); shots = emptyList()
+        Sound.play(Sound.Cue.OVER, force = soundOn)
         isNew = onRunOver(score, level)
+        submitted = true
+    }
+
+    /** 中途退出：按当前分数结算进榜 */
+    fun exit() {
+        if (!submitted && score > 0) onRunOver(score, level)
+        submitted = true
+        onBack()
     }
 
     /** 搭子助力：墙修满，场上僵尸清一波 */
@@ -274,6 +287,7 @@ fun ZombieCannonScreen(
                     popGain = gained
                     popToken += 1
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    Sound.play(Sound.Cue.HIT, force = soundOn)
                 }
                 if (wallLoss > 0) {
                     // 每 0.9 秒结算一次啃墙伤害
@@ -289,6 +303,7 @@ fun ZombieCannonScreen(
 
                 // 这一波清完 → 三选一：已拥有的技能优先再摆出来，好叠级；凑不够就补新的
                 if (phase == GamePhase.PLAY && spawned >= total && mobs.isEmpty()) {
+                    Sound.play(Sound.Cue.CLEAR, force = soundOn)
                     phase = GamePhase.CLEAR
                     val ownedIds = mutableSetOf<String>()
                     if (gunLevel > 1) ownedIds += "fire"
@@ -308,7 +323,7 @@ fun ZombieCannonScreen(
     GameScaffold(
         game = game,
         best = best,
-        onBack = onBack,
+        onBack = { exit() },
         level = if (phase == GamePhase.PLAY || phase == GamePhase.CLEAR) level else 0,
         hud = {
             GameChip("分数", "$score", accent = game.accent)
@@ -336,7 +351,7 @@ fun ZombieCannonScreen(
                         note = "守住 $level 关，打倒 $killed 只僵尸，炮台 Lv$gunLevel。",
                         assist = if (assistUsed) null else assist,
                         onRetry = { startRun() },
-                        onExit = onBack
+                        onExit = { exit() }
                     )
                 }
             }
