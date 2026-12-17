@@ -442,15 +442,31 @@ fun CatchOrderScreen(
                             K_DISH -> Sprite(dishSpriteId(d.dish), Modifier.fillMaxSize())
                             K_BIG -> Sprite(dishSpriteId(d.dish), Modifier.fillMaxSize(), glow = Color(0x55F2994A))
                             K_RUSH -> Sprite(dishSpriteId(d.dish), Modifier.fillMaxSize(), glow = Color(0x88F5C542))
-                            K_POTATO -> GameArt(Modifier.fillMaxSize(), zoom = 1.2f) { u ->
-                                potatoArt(u, sparkle = potatoShine)
+                            K_POTATO -> if (hasSprite("ct_potato")) {
+                                // 黄焖土豆：奶油软萌素材 + 随相位呼吸的金色闪耀
+                                Sprite(
+                                    "ct_potato", Modifier.fillMaxSize(),
+                                    glow = Color(0xFFF5C542).copy(alpha = 0.22f + 0.38f * potatoShine)
+                                )
+                            } else {
+                                GameArt(Modifier.fillMaxSize(), zoom = 1.2f) { u ->
+                                    potatoArt(u, sparkle = potatoShine)
+                                }
                             }
                             K_SHIELD -> GameArt(Modifier.fillMaxSize(), zoom = 1.3f) { u -> boostArt(u, 1) }
                             K_SLOW -> GameArt(Modifier.fillMaxSize(), zoom = 1.3f) { u -> boostArt(u, 2) }
                             K_MAGNET -> GameArt(Modifier.fillMaxSize(), zoom = 1.3f) { u -> boostArt(u, 3) }
-                            K_STAR -> GameArt(Modifier.fillMaxSize(), zoom = 1.3f) { u -> starArt(u, Color(0xFFF5C542)) }
+                            K_STAR -> if (hasSprite("ct_star")) {
+                                Sprite("ct_star", Modifier.fillMaxSize(), glow = Color(0x66F5C542))
+                            } else {
+                                GameArt(Modifier.fillMaxSize(), zoom = 1.3f) { u -> starArt(u, Color(0xFFF5C542)) }
+                            }
                             K_BOMB -> GameArt(Modifier.fillMaxSize(), zoom = 1.3f) { u -> bombArt(u) }
-                            else -> Sprite("chili", Modifier.fillMaxSize())
+                            else -> if (hasSprite("ct_chili")) {
+                                Sprite("ct_chili", Modifier.fillMaxSize())
+                            } else {
+                                Sprite("chili", Modifier.fillMaxSize())
+                            }
                         }
                         val v = dropScore(d.kind)
                         if (v > 0) {

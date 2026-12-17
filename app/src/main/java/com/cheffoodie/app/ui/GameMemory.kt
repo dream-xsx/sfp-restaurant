@@ -57,19 +57,20 @@ private val MENU_POOL = listOf(
 )
 
 /** 菜名 → 位图素材 id。没对应的图就退回原来的汉字牌。 */
+/** 手绘绘本风的菜牌素材，独立前缀避免和哐哐吃的奶油风串味。 */
 private val DISH_ART = mapOf(
-    "红烧肉" to "dish_hongshaorou",
-    "油焖虾" to "dish_youmenxia",
-    "蒸蛋" to "dish_zhengdan",
-    "炒青菜" to "dish_chaoqingcai",
-    "阳春面" to "dish_yangchunmian",
-    "例汤" to "dish_lishuitang",
-    "清蒸鱼" to "dish_qingzhengyu",
-    "麻婆豆腐" to "dish_mapodofu",
-    "口水鸡" to "dish_koushuiji",
-    "蒜泥黄瓜" to "dish_suannihuanggua",
-    "蛋炒饭" to "dish_dancaofan",
-    "辣子鸡" to "dish_laziji"
+    "红烧肉" to "mm_dish_hongshaorou",
+    "油焖虾" to "mm_dish_youmenxia",
+    "蒸蛋" to "mm_dish_zhengdan",
+    "炒青菜" to "mm_dish_chaoqingcai",
+    "阳春面" to "mm_dish_yangchunmian",
+    "例汤" to "mm_dish_lishuitang",
+    "清蒸鱼" to "mm_dish_qingzhengyu",
+    "麻婆豆腐" to "mm_dish_mapodofu",
+    "口水鸡" to "mm_dish_koushuiji",
+    "蒜泥黄瓜" to "mm_dish_suannihuanggua",
+    "蛋炒饭" to "mm_dish_dancaofan",
+    "辣子鸡" to "mm_dish_laziji"
 )
 
 private val MenuItem.art: String get() = DISH_ART[name] ?: ""

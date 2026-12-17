@@ -431,7 +431,12 @@ private fun MoleHole(
                 .padding(horizontal = 9.dp, vertical = 12.dp)
                 .clip(RoundedCornerShape(50))
                 .background(
-                    Brush.verticalGradient(listOf(Color(0xFFCBAE8C), Color(0xFFB69470)))
+                    // 辣椒洞用红底，远处也能一眼看出"别拍"
+                    if (hole.kind == H_PEPPER) {
+                        Brush.verticalGradient(listOf(Color(0xFFE88B7A), Color(0xFFC05A4A)))
+                    } else {
+                        Brush.verticalGradient(listOf(Color(0xFFCBAE8C), Color(0xFFB69470)))
+                    }
                 )
         )
         // 冒出来的东西

@@ -36,22 +36,24 @@ fun Sprite(
 /** 该 id 是否有位图素材；没有时可退回代码绘制。 */
 fun hasSprite(id: String): Boolean = SPRITE_IDS.containsKey(id)
 
-/** 叠锅第 level 级食材对应的素材 id。 */
+/** 合成第 level 级食材对应的素材 id（马卡龙果冻风，独立前缀避免串风格）。 */
 fun mergeSpriteId(level: Int): String = when (level) {
-    1 -> "garlic"
-    2 -> "scallion"
-    3 -> "egg"
-    4 -> "pork"
-    5 -> "shrimp"
-    6 -> "crab"
-    7 -> "abalone"
-    8 -> "fin"
-    9 -> "sea"
-    10 -> "tripe"
-    else -> "potking"
+    1 -> "mg_garlic"
+    2 -> "mg_scallion"
+    3 -> "mg_egg"
+    4 -> "mg_pork"
+    5 -> "mg_shrimp"
+    6 -> "mg_crab"
+    7 -> "mg_abalone"
+    8 -> "mg_fin"
+    9 -> "mg_seacucumber"
+    10 -> "mg_tripe"
+    else -> "mg_potking"
 }
 
-/** 接单里四种订单图，按 Drop.dish 的下标取。 */
-private val CATCH_DISHES = listOf("dish_hongshaorou", "dish_youmenxia", "dish_mapodofu", "dish_laziji")
+/** 哐哐吃里四种订单图，按 Drop.dish 的下标取（奶油软萌风，独立前缀）。 */
+private val CATCH_DISHES = listOf(
+    "ct_dish_hongshaorou", "ct_dish_youmenxia", "ct_dish_mapodofu", "ct_dish_laziji"
+)
 
 fun dishSpriteId(index: Int): String = CATCH_DISHES[index % CATCH_DISHES.size]
