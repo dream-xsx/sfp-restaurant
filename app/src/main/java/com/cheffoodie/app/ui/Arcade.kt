@@ -238,7 +238,7 @@ private fun GameTile(
                 .background(game.accent.copy(alpha = 0.13f)),
             contentAlignment = Alignment.Center
         ) {
-            GameArt(Modifier.size(40.dp), zoom = 1.15f) { u -> gameMarkArt(u, game.id) }
+            GameMark(game.id, 40.dp)
         }
         Spacer(Modifier.height(10.dp))
         Text(game.name, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)

@@ -512,9 +512,9 @@ fun CatchOrderScreen(
                         .size(width = w * catcherW, height = w * catcherW * 0.94f),
                     contentAlignment = Alignment.Center
                 ) {
-                    val hasFatBoy = hasSprite("fatboy")
+                    val hasFatBoy = hasSprite("ct_fatboy")
                     if (hasFatBoy) {
-                        Sprite("fatboy", Modifier.fillMaxSize(), alpha = catcherAlpha)
+                        Sprite("ct_fatboy", Modifier.fillMaxSize(), alpha = catcherAlpha)
                     } else {
                         GameArt(Modifier.fillMaxSize(), zoom = 1.35f) { u ->
                             fatBoyArt(u, Face.HAPPY, glow = rageMs > 0)

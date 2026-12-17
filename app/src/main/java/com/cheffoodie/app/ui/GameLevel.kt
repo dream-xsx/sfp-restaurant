@@ -255,7 +255,7 @@ fun RunOverCard(
         padding = 22.dp
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            GameArt(Modifier.width(40.dp).height(40.dp)) { u -> gameMarkArt(u, game.id) }
+            GameMark(game.id, 40.dp)
             Spacer(Modifier.width(12.dp))
             Column {
                 Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
@@ -326,7 +326,7 @@ fun AssistCallCard(
     val gameName = arcadeGameById(req.game)?.name ?: req.game
     SoftCard(modifier = modifier.fillMaxWidth(), padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            GameArt(Modifier.width(34.dp).height(34.dp)) { u -> gameMarkArt(u, req.game) }
+            GameMark(req.game, 34.dp)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(

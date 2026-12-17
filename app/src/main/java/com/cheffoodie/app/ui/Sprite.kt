@@ -1,6 +1,7 @@
 package com.cheffoodie.app.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -8,6 +9,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 /**
  * 位图素材入口。素材是 AI 生成的 320px 透明底 WebP，放在 res/drawable-nodpi。
@@ -57,3 +60,22 @@ private val CATCH_DISHES = listOf(
 )
 
 fun dishSpriteId(index: Int): String = CATCH_DISHES[index % CATCH_DISHES.size]
+
+/** 大厅/结算卡上的小图标，优先用各游戏定稿风格的位图；僵尸仍走代码绘制。 */
+fun gameMarkSprite(id: String): String? = when (id) {
+    "merge" -> "mg_potking"
+    "mole" -> "garlic"
+    "memory" -> "mm_dish_hongshaorou"
+    "catch" -> "ct_fatboy"
+    else -> null
+}
+
+@Composable
+fun GameMark(id: String, size: Dp) {
+    val sprite = gameMarkSprite(id)
+    if (sprite != null) {
+        Sprite(sprite, Modifier.size(size))
+    } else {
+        GameArt(Modifier.size(size)) { u -> gameMarkArt(u, id) }
+    }
+}
