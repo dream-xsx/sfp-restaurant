@@ -53,8 +53,6 @@ class ChatWatchService : Service() {
         if (!store.chatNotify) return
         val code = store.lastCode
         if (code.isBlank()) return
-        // 前台时不弹通知：界面自己会亮红点，重复提醒只会烦人
-        if (ChatNotifier.appVisible) return
         val pass = store.loadPass(code)
         if (pass.isBlank()) return
 
@@ -62,9 +60,11 @@ class ChatWatchService : Service() {
         val after = store.chatNotifySeq(code)
         val (seq, list) = client.fetchChat(code, after) ?: return
 
-        // 第一次跑（或换过厨房）：把现有历史当基线，别一下子弹出一串旧消息
-        if (after <= 0L) {
-            store.saveChatNotifySeq(code, seq)
+        // 基线：首次运行、或 App 在前台时，只把「已经看到哪」往前推，不弹通知。
+        // 之前先判 appVisible 就 return，前台期间基线永远不初始化；切后台后的第一条
+        // 消息会被当成基线吞掉，看起来就是「后台收不到通知」。
+        if (after <= 0L || ChatNotifier.appVisible) {
+            store.saveChatNotifySeq(code, maxOf(seq, after))
             return
         }
 

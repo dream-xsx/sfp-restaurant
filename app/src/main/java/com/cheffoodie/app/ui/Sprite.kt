@@ -48,10 +48,10 @@ fun mergeSpriteId(level: Int): String = when (level) {
     5 -> "mg_shrimp"
     6 -> "mg_crab"
     7 -> "mg_abalone"
-    8 -> "mg_fin"
+    8 -> "mg_fish"
     9 -> "mg_seacucumber"
-    10 -> "mg_tripe"
-    else -> "mg_potking"
+    10 -> "mg_wagyu"
+    else -> "mg_lobster"
 }
 
 /** 哐哐吃里四种订单图，按 Drop.dish 的下标取（奶油软萌风，独立前缀）。 */
@@ -63,10 +63,10 @@ fun dishSpriteId(index: Int): String = CATCH_DISHES[index % CATCH_DISHES.size]
 
 /** 大厅/结算卡上的小图标，优先用各游戏定稿风格的位图；僵尸仍走代码绘制。 */
 fun gameMarkSprite(id: String): String? = when (id) {
-    "merge" -> "mg_potking"
+    "merge" -> "mg_lobster"
     "mole" -> "garlic"
     "memory" -> "mm_dish_hongshaorou"
-    "catch" -> "ct_fatboy"
+    "catch" -> "ct_girl"
     else -> null
 }
 

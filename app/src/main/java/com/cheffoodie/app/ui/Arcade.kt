@@ -45,13 +45,16 @@ import com.cheffoodie.app.data.ArcadeScore
  */
 data class ArcadeGame(val id: String, val name: String, val accent: Color)
 
+/** 僵尸开炮目前效果不达标，暂时隐藏入口与榜单；代码和已有分数都保留，改回 true 即可恢复。 */
+const val SHOW_ZOMBIE = false
+
 val ARCADE_GAMES = listOf(
-    ArcadeGame("merge", "合成", Tokens.Tomato),
+    ArcadeGame("merge", "合成大龙虾", Tokens.Tomato),
     ArcadeGame("mole", "拍蒜", Tokens.Caramel),
     ArcadeGame("memory", "记菜单", Tokens.Green),
     ArcadeGame("catch", "哐哐吃", Tokens.Gold),
     ArcadeGame("zombie", "僵尸开炮", Color(0xFF7FA968))
-)
+).filter { SHOW_ZOMBIE || it.id != "zombie" }
 
 fun arcadeGameById(id: String): ArcadeGame? = ARCADE_GAMES.firstOrNull { it.id == id }
 
@@ -144,6 +147,7 @@ private fun GameBoard(board: Map<String, List<ArcadeScore>>, myName: String) {
                         modifier = Modifier
                             .clip(RoundedCornerShape(Tokens.RChip))
                             .background(if (on) g.accent else Color.White.copy(alpha = 0.55f))
+                            .clickable { selected = g.id }
                             .padding(horizontal = 9.dp, vertical = 4.dp)
                     )
                 }

@@ -192,7 +192,7 @@ fun MeScreen(vm: AppViewModel) {
                                 .background(g.accent.copy(alpha = 0.14f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            GameArt(Modifier.size(20.dp)) { u -> gameMarkArt(u, g.id) }
+                            GameMark(g.id, 20.dp)
                         }
                     }
                 }

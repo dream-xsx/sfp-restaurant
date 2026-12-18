@@ -33,7 +33,8 @@ object Sound {
 
     enum class Cue {
         CHIME, ACCEPT, REJECT, TAP,
-        START, HIT, MISS, ITEM, STAR, POTATO, MERGE, CLEAR, OVER, FLIP
+        START, HIT, MISS, ITEM, STAR, POTATO, MERGE, CLEAR, OVER, FLIP,
+        TAUNT, PUNISH, RAGE
     }
 
     private const val RATE = 44100
@@ -95,6 +96,26 @@ object Sound {
         )
         Cue.OVER -> join(tone(523.3, 140, 0.36, 6.0), tone(349.2, 180, 0.34, 5.0), tone(261.6, 380, 0.34, 3.4))
         Cue.FLIP -> tone(932.3, 45, 0.26, 13.0)
+        // 拍蒜假动作嘲讽：三连下滑的「略略略～」
+        Cue.TAUNT -> join(
+            tone(880.0, 75, 0.36, 9.0), tone(739.9, 75, 0.34, 9.0),
+            tone(587.3, 80, 0.34, 9.0), tone(440.0, 190, 0.38, 5.0)
+        )
+        // 吃到辣椒的惩罚：低沉闷响，一听就是「糟了」
+        Cue.PUNISH -> join(
+            tone(196.0, 110, 0.34, 8.0), tone(123.5, 220, 0.58, 3.2),
+            tone(82.4, 320, 0.55, 2.4), tone(61.7, 360, 0.45, 2.0)
+        )
+        // 暴走循环 BGM：约 1.6 秒一轮的激昂小冲刺，AudioTrack 循环播放
+        Cue.RAGE -> join(
+            tone(523.3, 95, 0.34, 8.0), tone(659.3, 95, 0.34, 8.0),
+            tone(784.0, 95, 0.36, 8.0), tone(659.3, 90, 0.32, 9.0),
+            tone(880.0, 95, 0.36, 8.0), tone(1046.5, 110, 0.38, 7.0),
+            tone(880.0, 90, 0.34, 9.0), tone(987.8, 95, 0.36, 8.0),
+            tone(1174.7, 110, 0.38, 7.0), tone(880.0, 90, 0.32, 9.0),
+            tone(784.0, 95, 0.34, 8.0), tone(659.3, 95, 0.34, 8.0),
+            tone(784.0, 95, 0.36, 8.0), tone(1046.5, 185, 0.4, 5.0)
+        )
     }
 
     fun play(cue: Cue, force: Boolean = true) {
@@ -130,5 +151,47 @@ object Sound {
                 runCatching { track.stop(); track.release() }
             }, (pcm.size * 1000L / RATE) + 300)
         }.onFailure { android.util.Log.w("ChefSound", "play $cue failed: ${it.message}") }
+    }
+
+    private var loopTrack: AudioTrack? = null
+
+    /** 循环播放一段背景 BGM（暴走模式用），再次调用会先停掉上一段。 */
+    @Synchronized
+    fun startLoop(cue: Cue, force: Boolean = true, volume: Float = 0.5f) {
+        if (!force) return
+        stopLoop()
+        runCatching {
+            val pcm = cache.getOrPut(cue) { render(cue) }
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(RATE)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(pcm.size * 2)
+                .build()
+            track.write(pcm, 0, pcm.size)
+            track.setLoopPoints(0, pcm.size, -1)
+            track.setVolume(volume)
+            track.play()
+            loopTrack = track
+        }.onFailure { android.util.Log.w("ChefSound", "loop $cue failed: ${it.message}") }
+    }
+
+    @Synchronized
+    fun stopLoop() {
+        runCatching {
+            loopTrack?.let { runCatching { it.stop() }; it.release() }
+        }
+        loopTrack = null
     }
 }

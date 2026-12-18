@@ -1,7 +1,13 @@
 package com.cheffoodie.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -39,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -92,6 +99,9 @@ fun TapGarlicScreen(
     var holes by remember { mutableStateOf(List(9) { Hole(0, 0) }) }
     var stampAt by remember { mutableStateOf(List(9) { 0 }) }
     var stampText by remember { mutableStateOf(List(9) { "" }) }
+    // 被拍后的定格状态：kind + token（token 变了就重放一次拍扁/拍爆动画）
+    var hitKind by remember { mutableStateOf(List(9) { 0 }) }
+    var hitAt by remember { mutableStateOf(List(9) { 0 }) }
     var runId by remember { mutableIntStateOf(0) }
     var isNew by remember { mutableStateOf(false) }
     var submitted by remember { mutableStateOf(false) }
@@ -112,6 +122,8 @@ fun TapGarlicScreen(
         holes = List(9) { Hole(0, 0) }
         stampAt = List(9) { 0 }
         stampText = List(9) { "" }
+        hitKind = List(9) { 0 }
+        hitAt = List(9) { 0 }
         assistUsed = false
         // 上一局没人应下来的求助别带进新的一局
         if (assist.state == "ok") assist.consume()
@@ -126,9 +138,11 @@ fun TapGarlicScreen(
         feverMs = 0
         leftMs = moleConfig(lv).first
         holes = List(9) { Hole(0, 0) }
-        // 上一关没散掉的浮字别跟着进下一关
+        // 上一关没散掉的浮字/被拍定格别跟着进下一关
         stampAt = List(9) { 0 }
         stampText = List(9) { "" }
+        hitKind = List(9) { 0 }
+        hitAt = List(9) { 0 }
         runId += 1
         phase = GamePhase.PLAY
     }
@@ -229,6 +243,16 @@ fun TapGarlicScreen(
         val h = holes[i]
         if (h.kind == 0) return
         holes = holes.toMutableList().also { it[i] = Hole(0, h.token) }
+        // 被拍后的定格：保留一下「拍扁的蒜 / 拍爆的辣椒 / 略略略」，然后再淡出
+        val hitToken = hitAt[i] + 1
+        hitAt = hitAt.toMutableList().also { it[i] = hitToken }
+        hitKind = hitKind.toMutableList().also { it[i] = h.kind }
+        scope.launch {
+            delay(if (h.kind == H_PEPPER) 320L else 250L)
+            if (hitAt[i] == hitToken) {
+                hitKind = hitKind.toMutableList().also { it[i] = 0 }
+            }
+        }
         val stampToken = stampAt[i] + 1
         when (h.kind) {
             H_GARLIC -> {
@@ -262,9 +286,10 @@ fun TapGarlicScreen(
                 Sound.play(Sound.Cue.MISS, force = soundOn)
             }
             H_PEEK -> {
-                // 假动作：缩回去的那一下才算数，点到了白点，断连击不扣分
+                // 假动作：缩回去的那一下才算数，点到了只白拍一手，断连击不扣分
                 combo = 0
-                stampText = stampText.toMutableList().also { it[i] = "空" }
+                stampText = stampText.toMutableList().also { it[i] = "拍不着~" }
+                Sound.play(Sound.Cue.TAUNT, force = soundOn)
             }
         }
         stampAt = stampAt.toMutableList().also { it[i] = stampToken }
@@ -337,6 +362,8 @@ fun TapGarlicScreen(
                 holes = holes,
                 stampAt = stampAt,
                 stampText = stampText,
+                hitKind = hitKind,
+                hitAt = hitAt,
                 fever = feverMs > 0,
                 accent = game.accent,
                 modifier = Modifier.weight(1f)
@@ -360,6 +387,8 @@ private fun MoleBoard(
     holes: List<Hole>,
     stampAt: List<Int>,
     stampText: List<String>,
+    hitKind: List<Int>,
+    hitAt: List<Int>,
     fever: Boolean,
     accent: Color,
     modifier: Modifier = Modifier,
@@ -389,6 +418,8 @@ private fun MoleBoard(
                             hole = holes[i],
                             stamp = stampAt[i],
                             stampText = stampText[i],
+                            hit = hitKind[i],
+                            hitToken = hitAt[i],
                             fever = fever,
                             accent = accent,
                             modifier = Modifier.weight(1f)
@@ -405,16 +436,24 @@ private fun MoleHole(
     hole: Hole,
     stamp: Int,
     stampText: String,
+    hit: Int,
+    hitToken: Int,
     fever: Boolean,
     accent: Color,
     modifier: Modifier = Modifier,
     onTap: () -> Unit
 ) {
     val active = hole.kind != 0
-    // 假动作只探出小半个身子，位置更靠下，眼睛是闭着的
+    // 假动作只探出小半个身子，位置更靠下，还会左右扭动嘲讽
     val peek = hole.kind == H_PEEK
+    val taunt by rememberInfiniteTransition(label = "taunt").animateFloat(
+        initialValue = -9f,
+        targetValue = 9f,
+        animationSpec = infiniteRepeatable(tween(130), RepeatMode.Reverse),
+        label = "tauntDeg"
+    )
     val rise by animateFloatAsState(if (active) 1f else 0f, tween(if (peek) 70 else 130), label = "rise")
-    val sink = if (peek) 0.34f else 0f
+    val sink = if (peek) 0.24f else 0f
 
     Box(
         modifier
@@ -446,7 +485,8 @@ private fun MoleHole(
                     .fillMaxSize()
                     .padding(6.dp)
                     .offset(y = (28 * (1f - rise) + sink * 22).dp)
-                    .scale(if (peek) 0.62f else rise)
+                    .scale(if (peek) 0.72f else rise)
+                    .graphicsLayer { rotationZ = if (peek) taunt else 0f }
             ) {
                 when (hole.kind) {
                     H_GARLIC -> Sprite(
@@ -456,9 +496,32 @@ private fun MoleHole(
                     )
                     H_GOLD -> Sprite("garlic_gold", Modifier.fillMaxSize().padding(3.dp))
                     H_PEPPER -> Sprite("chili", Modifier.fillMaxSize().padding(3.dp))
-                    else -> Sprite("garlic_peek", Modifier.fillMaxSize().padding(6.dp))
+                    else -> if (hasSprite("garlic_taunt")) {
+                        Sprite("garlic_taunt", Modifier.fillMaxSize().padding(3.dp))
+                    } else {
+                        Sprite("garlic_peek", Modifier.fillMaxSize().padding(6.dp))
+                    }
                 }
             }
+            // 假动作的嘲讽气泡
+            if (peek) {
+                Text(
+                    "略略略~",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Tokens.TomatoDeep,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 8.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.96f))
+                        .padding(horizontal = 7.dp, vertical = 1.dp)
+                )
+            }
+        }
+        // 被拍后的定格：拍扁的蒜 / 拍爆的辣椒 / 点了假动作后的嘲讽
+        if (!active && hit != 0) {
+            MoleHit(hit, hitToken, Modifier.fillMaxSize().padding(6.dp))
         }
         // 点中后的浮字
         AnimatedVisibility(
@@ -474,6 +537,7 @@ private fun MoleHole(
                 color = when {
                     stampText.startsWith("+") -> Tokens.Green
                     stampText.startsWith("-") -> Tokens.Red
+                    stampText.startsWith("拍") || stampText.startsWith("略") -> Tokens.TomatoDeep
                     else -> Tokens.InkFaint
                 }
             )
@@ -487,6 +551,97 @@ private fun MoleHole(
                     .clip(CircleShape)
                     .background(Tokens.Red)
             )
+        }
+    }
+}
+
+/** 拍中后短暂定格的恶搞画面：蒜压扁回弹，辣椒拍爆四溅，假动作被点则吐舌嘲讽。 */
+@Composable
+private fun MoleHit(kind: Int, token: Int, modifier: Modifier = Modifier) {
+    val p = remember { Animatable(0f) }
+    LaunchedEffect(token) {
+        p.snapTo(0f)
+        p.animateTo(1f, tween(if (kind == H_PEPPER) 320 else 250, easing = LinearEasing))
+    }
+    val t = p.value
+    val fade = if (t > 0.68f) ((1f - t) / 0.32f).coerceIn(0f, 1f) else 1f
+
+    Box(modifier, contentAlignment = Alignment.Center) {
+        when (kind) {
+            H_PEPPER -> {
+                if (hasSprite("chili_burst")) {
+                    Sprite(
+                        "chili_burst",
+                        Modifier.fillMaxSize().graphicsLayer {
+                            // 拍爆：猛地鼓开再散掉，带一点旋转
+                            val s = 0.78f + t * 0.42f
+                            scaleX = s
+                            scaleY = s
+                            rotationZ = -10f + t * 26f
+                            alpha = fade
+                        },
+                        glow = Color(0x66F2994A)
+                    )
+                } else {
+                    GameArt(
+                        Modifier.fillMaxSize().graphicsLayer {
+                            val s = 0.85f + t * 0.3f
+                            scaleX = s
+                            scaleY = s
+                            alpha = fade
+                        }
+                    ) { u -> chiliArt(u) }
+                }
+                if (t < 0.55f) {
+                    Text(
+                        "啪！",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Black,
+                        color = Tokens.TomatoDeep,
+                        modifier = Modifier.align(Alignment.TopEnd)
+                    )
+                }
+            }
+            H_PEEK -> {
+                Sprite(
+                    "garlic_taunt",
+                    Modifier.fillMaxSize().graphicsLayer {
+                        scaleX = 0.95f + t * 0.2f
+                        scaleY = 0.95f + t * 0.2f
+                        rotationZ = -12f + (t * 48f)
+                        alpha = fade
+                    }
+                )
+            }
+            else -> {
+                val id = when {
+                    kind == H_GOLD && hasSprite("garlic_squash") -> "garlic_squash"
+                    hasSprite("garlic_squash") -> "garlic_squash"
+                    else -> if (kind == H_GOLD) "garlic_gold" else "garlic"
+                }
+                Sprite(
+                    id,
+                    Modifier.fillMaxSize().graphicsLayer {
+                        // 拍扁：先被压扁，再轻微回弹
+                        val press = (t / 0.3f).coerceAtMost(1f)
+                        val settle = ((t - 0.3f) / 0.7f).coerceAtLeast(0f)
+                        scaleX = 1.04f + press * 0.26f - settle * 0.1f
+                        scaleY = 1.04f - press * 0.46f + settle * 0.08f
+                        rotationZ = if (t < 0.45f) -5f + t * 12f else 0f
+                        alpha = fade
+                    },
+                    glow = if (kind == H_GOLD) Color(0x66F5C542) else null
+                )
+                if (t < 0.5f) {
+                    Text(
+                        "啪！",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Black,
+                        color = Tokens.TomatoDeep,
+                        modifier = Modifier.align(Alignment.TopEnd)
+                    )
+                }
+            }
         }
     }
 }

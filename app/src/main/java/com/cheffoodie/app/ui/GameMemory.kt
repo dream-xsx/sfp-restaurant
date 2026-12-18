@@ -85,8 +85,8 @@ private val MenuItem.art: String get() = DISH_ART[name] ?: ""
 private fun memoryConfig(level: Int): Pair<Int, Int> {
     val lv = level.coerceAtLeast(1)
     val pairs = (3 + (lv - 1) / 2).coerceAtMost(9)
-    // 时间稍微放宽：多给几秒，但目标对数照旧往上涨
-    val secs = (34 - (lv - 1) * 3 / 2).coerceAtLeast(22)
+    // 时间放宽：首关 42 秒，每关只减 1 秒，最低 28 秒（之前 34 秒起、每关减 1.5 秒，偏难）
+    val secs = (42 - (lv - 1)).coerceAtLeast(28)
     return pairs to secs
 }
 
@@ -113,7 +113,8 @@ fun MenuMemoryScreen(
     var score by remember { mutableIntStateOf(0) }
     var levelScore by remember { mutableIntStateOf(0) }
     var chain by remember { mutableIntStateOf(0) }
-    var leftMs by remember { mutableIntStateOf(60_000) }
+    // 开局卡上显示的时间要和实际给的时间一致，别再写死 60 秒
+    var leftMs by remember { mutableIntStateOf(memoryConfig(1).second * 1000) }
     var runId by remember { mutableIntStateOf(0) }
     var isNew by remember { mutableStateOf(false) }
     var submitted by remember { mutableStateOf(false) }
@@ -414,28 +415,40 @@ private fun MemoryCard(
             )
             Text("菜", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Tokens.InkFaint.copy(alpha = 0.62f))
         } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                Modifier.fillMaxSize().padding(5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
                 if (hasSprite(item.art)) {
-                    Sprite(item.art, Modifier.fillMaxWidth(0.98f).height(50.dp))
+                    // 菜图占满卡片主体，不再固定 50dp 高的小图
+                    Sprite(item.art, Modifier.fillMaxWidth().weight(1f))
                 } else {
                     Box(
                         Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (done) Tokens.Green.copy(alpha = 0.16f) else item.tint.copy(alpha = 0.16f))
-                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                            .weight(1f),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            item.face,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (done) Tokens.Green else item.tint
-                        )
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (done) Tokens.Green.copy(alpha = 0.16f) else item.tint.copy(alpha = 0.16f))
+                                .padding(horizontal = 9.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                item.face,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (done) Tokens.Green else item.tint
+                            )
+                        }
                     }
                 }
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(
                     item.name,
-                    fontSize = 8.5.sp,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.SemiBold,
                     color = if (done) Tokens.Green else Tokens.InkSoft,
                     maxLines = 1
                 )
