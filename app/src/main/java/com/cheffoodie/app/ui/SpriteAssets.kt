@@ -2,21 +2,26 @@ package com.cheffoodie.app.ui
 
 import com.cheffoodie.app.R
 
-/** 由 .art/gen_sprite.py 自动生成，勿手改。共 69 项。 */
+/** 由 .art/gen_sprite.py 自动生成，勿手改。共 78 项。 */
 internal val SPRITE_IDS: Map<String, Int> = mapOf(
     "abalone" to R.drawable.ga_abalone,
     "cardback" to R.drawable.na_cardback,
     "chili" to R.drawable.ga_chili,
     "chili_burst" to R.drawable.ga_chili_burst,
+    "clock" to R.drawable.ga_clock,
     "crab" to R.drawable.ga_crab,
+    "ct_bowl" to R.drawable.ct_bowl,
     "ct_chili" to R.drawable.ct_chili,
+    "ct_darkdish" to R.drawable.ct_darkdish,
     "ct_dish_hongshaorou" to R.drawable.ct_dish_hongshaorou,
     "ct_dish_laziji" to R.drawable.ct_dish_laziji,
     "ct_dish_mapodofu" to R.drawable.ct_dish_mapodofu,
     "ct_dish_youmenxia" to R.drawable.ct_dish_youmenxia,
+    "ct_fan" to R.drawable.ct_fan,
     "ct_fatboy" to R.drawable.ct_fatboy,
     "ct_girl" to R.drawable.ct_girl,
     "ct_potato" to R.drawable.ct_potato,
+    "ct_riceball" to R.drawable.ct_riceball,
     "ct_star" to R.drawable.ct_star,
     "dish_chaoqingcai" to R.drawable.na_dish_chaoqingcai,
     "dish_dancaofan" to R.drawable.na_dish_dancaofan,
@@ -40,6 +45,7 @@ internal val SPRITE_IDS: Map<String, Int> = mapOf(
     "garlic_taunt" to R.drawable.ga_garlic_taunt,
     "mark_merge" to R.drawable.na_mark_merge,
     "mg_abalone" to R.drawable.mg_abalone,
+    "mg_chicken" to R.drawable.mg_chicken,
     "mg_crab" to R.drawable.mg_crab,
     "mg_egg" to R.drawable.mg_egg,
     "mg_fin" to R.drawable.mg_fin,
@@ -65,12 +71,15 @@ internal val SPRITE_IDS: Map<String, Int> = mapOf(
     "mm_dish_yangchunmian" to R.drawable.mm_dish_yangchunmian,
     "mm_dish_youmenxia" to R.drawable.mm_dish_youmenxia,
     "mm_dish_zhengdan" to R.drawable.mm_dish_zhengdan,
+    "mm_guest" to R.drawable.mm_guest,
     "pork" to R.drawable.ga_pork,
     "potking" to R.drawable.ga_potking,
     "prop_star" to R.drawable.na_prop_star,
+    "purple_garlic" to R.drawable.ga_purple_garlic,
     "scallion" to R.drawable.ga_scallion,
     "seacucumber" to R.drawable.ga_seacucumber,
     "shrimp" to R.drawable.ga_shrimp,
+    "solo_garlic" to R.drawable.ga_solo_garlic,
     "tripe" to R.drawable.ga_tripe,
     "wok" to R.drawable.ga_wok,
 

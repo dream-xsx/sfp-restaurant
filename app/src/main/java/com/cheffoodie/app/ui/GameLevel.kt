@@ -145,6 +145,7 @@ fun androidx.compose.foundation.layout.ColumnScope.LevelBanner(
     title: String = "第 $level 关",
     hideTag: Boolean = false,
     startLabel: String = "开始",
+    perk: String? = null,
     muted: Boolean = false,
     onStart: () -> Unit
 ) {
@@ -167,7 +168,7 @@ fun androidx.compose.foundation.layout.ColumnScope.LevelBanner(
                 Text(
                     title,
                     fontSize = 34.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Black,
                     color = Tokens.Ink
                 )
                 if (!hideTag) {
@@ -187,14 +188,28 @@ fun androidx.compose.foundation.layout.ColumnScope.LevelBanner(
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(goal, fontSize = 12.5.sp, color = Tokens.InkSoft)
+                if (!perk.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "🎁 老板奖励：$perk",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF9A5B12),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(Tokens.RChip))
+                            .background(Color(0xFFFFE9C2))
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
             }
         }
         Spacer(Modifier.height(18.dp))
-        PrimaryButton(
+        // 小木牌按钮：按下挤压回弹
+        ArcadePrimary(
             text = startLabel,
             modifier = Modifier.fillMaxWidth(),
-            tone = accent,
             enabled = !muted,
+            tone = accent,
             onClick = onStart
         )
     }
@@ -214,7 +229,7 @@ fun LevelClearCard(
         padding = 22.dp
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-            Text("过啦！", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = accent)
+            Text("过啦！", fontSize = 26.sp, fontWeight = FontWeight.Black, color = accent)
             Spacer(Modifier.height(6.dp))
             Text("第 $level 关，你行", fontSize = 13.sp, color = Tokens.InkSoft)
             Spacer(Modifier.height(14.dp))
@@ -227,12 +242,12 @@ fun LevelClearCard(
                 Text(gained, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = accent)
             }
             Spacer(Modifier.height(20.dp))
-            PrimaryButton(text = "继续浪", modifier = Modifier.fillMaxWidth(), tone = accent, onClick = onNext)
+            ArcadePrimary(text = "继续浪", modifier = Modifier.fillMaxWidth(), tone = accent, onClick = onNext)
         }
     }
 }
 
-/** 局终的浮层（比 GameOverCard 多一栏关卡进度） */
+/** 局终浮层：不写「游戏结束」，改成老板的碎碎念 + 随机评语 + 差一点提示 */
 @Composable
 fun RunOverCard(
     game: ArcadeGame,
@@ -243,12 +258,21 @@ fun RunOverCard(
     bestLevel: Int,
     isNew: Boolean,
     note: String,
+    /** 随机评语（火候可以，蒜味太冲 ……） */
+    comment: String = "",
+    /** 从本局数据真实算出来的「差一点」提示 */
+    hints: List<String> = emptyList(),
+    retryLabel: String = "再来一局",
+    exitLabel: String = "先撤了",
+    /** 第二个再来按钮（哐哐吃：换个零食） */
+    extraLabel: String? = null,
+    onExtra: (() -> Unit)? = null,
     /** 失败时把「喊搭子助力」摆出来；这一局已经用过就传 null */
     assist: AssistBridge? = null,
     onRetry: () -> Unit,
     onExit: () -> Unit
 ) {
-    // 接单是单关无尽局：level 这一栏存的是坚持的秒数，不显示「第 N 关」
+    // 单关无尽游戏：level 这一栏存的是坚持的秒数，不显示「第 N 关」
     val timed = game.id == "catch"
     SoftCard(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp),
@@ -257,8 +281,8 @@ fun RunOverCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             GameMark(game.id, 40.dp)
             Spacer(Modifier.width(12.dp))
-            Column {
-                Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.Black, color = Tokens.Ink, lineHeight = 22.sp)
                 Text(
                     if (isNew) "刷新了自己的纪录" else "自己最高 $bestScore 分",
                     fontSize = 11.5.sp,
@@ -267,11 +291,29 @@ fun RunOverCard(
                 )
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
         Row(verticalAlignment = Alignment.Bottom) {
-            Text("$score", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
+            Text(
+                "$score",
+                fontSize = 44.sp,
+                fontWeight = FontWeight.Black,
+                color = Tokens.Ink
+            )
             Spacer(Modifier.width(5.dp))
-            Text("分", fontSize = 13.sp, color = Tokens.InkFaint, modifier = Modifier.padding(bottom = 7.dp))
+            Text("分", fontSize = 13.sp, color = Tokens.InkFaint, modifier = Modifier.padding(bottom = 9.dp))
+        }
+        if (comment.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "「$comment」",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Tokens.TomatoDeep,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFFFFEFE2))
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            )
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -282,8 +324,12 @@ fun RunOverCard(
                 Tokens.InkSoft
             )
         }
-        if (note.isNotBlank()) {
+        if (hints.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
+            HintRows(hints = hints, accent = game.accent)
+        }
+        if (note.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
             Text(note, fontSize = 12.sp, color = Tokens.InkSoft, lineHeight = 18.sp)
         }
         if (assist != null) {
@@ -291,9 +337,13 @@ fun RunOverCard(
             AssistEntry(bridge = assist, level = level, accent = game.accent)
         }
         Spacer(Modifier.height(18.dp))
-        PrimaryButton(text = "不服再来", modifier = Modifier.fillMaxWidth(), tone = game.accent, onClick = onRetry)
+        ArcadePrimary(text = retryLabel, modifier = Modifier.fillMaxWidth(), tone = game.accent, onClick = onRetry)
+        if (extraLabel != null && onExtra != null) {
+            Spacer(Modifier.height(10.dp))
+            ArcadeSecondary(text = extraLabel, modifier = Modifier.fillMaxWidth(), tone = game.accent, onClick = onExtra)
+        }
         Spacer(Modifier.height(10.dp))
-        SecondaryButton(text = "先撤", modifier = Modifier.fillMaxWidth(), tone = game.accent, onClick = onExit)
+        ArcadeSecondary(text = exitLabel, modifier = Modifier.fillMaxWidth(), tone = game.accent, onClick = onExit)
     }
 }
 

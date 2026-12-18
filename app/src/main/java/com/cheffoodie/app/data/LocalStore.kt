@@ -91,6 +91,55 @@ class LocalStore(private val ctx: Context) {
         prefs.edit().putString("arcade_level", o.toString()).apply()
     }
 
+    // ---------- 小游戏 V2.0：今日营业额 / 上一局分数 ----------
+    private fun todayKey(): String =
+        java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+
+    private fun ensureDaily() {
+        if (prefs.getString("arcade_daily_day", "") != todayKey()) {
+            prefs.edit()
+                .putString("arcade_daily_day", todayKey())
+                .putInt("arcade_daily_rev", 0)
+                .putInt("arcade_daily_nodes", 0)
+                .apply()
+        }
+    }
+
+    /** 今日营业额（跨天自动清零），1 分 = 1 块 */
+    fun dailyRevenue(): Int {
+        ensureDaily()
+        return prefs.getInt("arcade_daily_rev", 0)
+    }
+
+    /** 今日已达成的老板节点数（0..4） */
+    fun dailyNodes(): Int {
+        ensureDaily()
+        return prefs.getInt("arcade_daily_nodes", 0)
+    }
+
+    fun saveDailyRevenue(rev: Int, nodes: Int) {
+        prefs.edit()
+            .putString("arcade_daily_day", todayKey())
+            .putInt("arcade_daily_rev", rev.coerceAtLeast(0))
+            .putInt("arcade_daily_nodes", nodes.coerceIn(0, 4))
+            .apply()
+    }
+
+    /** 各游戏上一局的分数：{游戏 id: 分数}，用于「差 X 分超过上一局」 */
+    fun loadArcadeLast(): Map<String, Int> = runCatching {
+        val raw = prefs.getString("arcade_last", null)
+        if (raw.isNullOrBlank()) emptyMap() else {
+            val o = JSONObject(raw)
+            o.keys().asSequence().associateWith { o.optInt(it) }
+        }
+    }.getOrDefault(emptyMap())
+
+    fun saveArcadeLast(last: Map<String, Int>) {
+        val o = JSONObject()
+        last.forEach { (k, v) -> o.put(k, v) }
+        prefs.edit().putString("arcade_last", o.toString()).apply()
+    }
+
     /**
      * 接单从「闯关」改成单关无尽之后，那款游戏的「关卡」一栏存的是坚持秒数。
      * 老记录里还是第几关，直接显示会变成「最长 0:07」这种鬼东西 —— 升上来清一次。

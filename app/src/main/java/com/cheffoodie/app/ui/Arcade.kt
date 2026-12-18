@@ -75,6 +75,9 @@ fun ArcadeHubScreen(vm: AppViewModel) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
         ) {
+            // 老板的「今日营业额」：四个游戏共用一条进度条
+            DailyRevenueCard(revenue = vm.dailyRevenue, nodes = vm.dailyNodes)
+            Spacer(Modifier.height(12.dp))
             GameBoard(board = board, myName = vm.myName)
             Spacer(Modifier.height(14.dp))
 
@@ -287,6 +290,8 @@ fun ArcadeGameScreen(vm: AppViewModel, gameId: String) {
     }
     val best = vm.bestOf(game.id)
     val bestLevel = vm.bestLevelOf(game.id)
+    val perks = ArcadePerks(vm.dailyNodes)
+    val prevScore = vm.lastScoreOf(game.id)
     val onRunOver: (Int, Int) -> Boolean = { s, lv -> vm.submitArcade(game.id, s, lv) }
     val back = { vm.pop() }
     // 失败时喊搭子：状态跟着厨房轮询走，动作直接交给 ViewModel
@@ -297,11 +302,11 @@ fun ArcadeGameScreen(vm: AppViewModel, gameId: String) {
     )
 
     when (game.id) {
-        "merge" -> MergePotScreen(game, best, bestLevel, assist, vm.soundOn, onRunOver, back)
-        "mole" -> TapGarlicScreen(game, best, bestLevel, assist, vm.soundOn, onRunOver, back)
-        "memory" -> MenuMemoryScreen(game, best, bestLevel, assist, vm.soundOn, onRunOver, back)
+        "merge" -> MergePotScreen(game, best, bestLevel, assist, vm.soundOn, perks, prevScore, onRunOver, back)
+        "mole" -> TapGarlicScreen(game, best, bestLevel, assist, vm.soundOn, perks, prevScore, onRunOver, back)
+        "memory" -> MenuMemoryScreen(game, best, bestLevel, assist, vm.soundOn, perks, prevScore, onRunOver, back)
         "zombie" -> ZombieCannonScreen(game, best, bestLevel, assist, vm.soundOn, onRunOver, back)
-        else -> CatchOrderScreen(game, best, bestLevel, assist, vm.soundOn, onRunOver, back)
+        else -> CatchOrderScreen(game, best, bestLevel, assist, vm.soundOn, perks, prevScore, onRunOver, back)
     }
 }
 

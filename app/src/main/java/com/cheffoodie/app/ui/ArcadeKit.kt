@@ -1,0 +1,658 @@
+package com.cheffoodie.app.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.cheffoodie.app.data.Sound
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
+
+/**
+ * 小游戏 V2.0 的统一「饭馆外壳」：今日营业额、老板碎碎念、差一点提示、木牌/锅铲按钮、
+ * 面条计时条、低时间/低生命闪烁，四个游戏共用。
+ */
+
+/** 今日营业额目标：1 分 = 1 块营业额，到 600 打烊 */
+const val DAILY_TARGET = 1000
+const val DAILY_NODES = 4
+
+/**
+ * 一局得分换算成「今日营业额」：四个游戏分值量级差很多（记菜单一局几十分、哐哐吃一局上千），
+ * 不能直接拿原始分相加，否则哐哐吃一局就把整天的进度条顶满。
+ */
+fun arcadeRevenue(gameId: String, score: Int): Int {
+    if (score <= 0) return 0
+    return when (gameId) {
+        "catch" -> (score + 3) / 4
+        "memory" -> score * 3
+        else -> score
+    }
+}
+
+/** 每解锁一个老板节点，四个游戏各拿一份小奖励（一次性，当日有效） */
+data class ArcadePerks(val nodes: Int) {
+    val mergeUndo: Int get() = 1 + nodes
+    val moleSec: Int get() = nodes * 2
+    val memorySec: Int get() = nodes
+    val catchLives: Int get() = 3 + nodes.coerceAtMost(2)
+    val any: Boolean get() = nodes > 0
+}
+
+fun nodeLine(node: Int): String = when (node) {
+    1 -> "老板：还行，水电费够了。"
+    2 -> "老板：再加把劲，我想换口新锅。"
+    3 -> "老板：隔壁桌都吃上了，你快点。"
+    else -> "老板：今天提前收工，明天给你加鸡腿。"
+}
+
+fun bossCurrentLine(revenue: Int, nodes: Int): String = when {
+    nodes >= DAILY_NODES -> "老板：今天提前收工，明天给你加鸡腿。"
+    nodes >= 1 -> nodeLine(nodes)
+    else -> if (revenue <= 0) "老板：今天还没开张呢，先来一局？" else "老板：这俩钱，连葱都买不起。"
+}
+
+/** 结算评语：用幽默消解失败 */
+private val BOSS_COMMENTS = listOf(
+    "火候可以，蒜味太冲",
+    "下次少放点盐，我高血压",
+    "盘子都舔干净了，跟没吃过饭似的",
+    "速度可以，就是手有点抖",
+    "隔壁桌都看饿了，再来一盘",
+    "这手艺，明天还想来上班吗",
+    "灶王爷看了都得摇摇头",
+    "要不咱改行卖煎饼？"
+)
+
+fun randomBossComment(): String = BOSS_COMMENTS[Random.nextInt(BOSS_COMMENTS.size)]
+
+/** 结算主标题：不写「游戏结束」，把「再来」包装成老板的要求 */
+fun bossRunTitle(): String = "老板：这盘还差点意思，再来？"
+
+/**
+ * 「差一点」提示：真实从本局数据算出来的可达目标。
+ * 得分与上一局比：差多少 / 刷新纪录。
+ */
+fun diffHint(score: Int, prev: Int): String? = when {
+    prev <= 0 -> null
+    score < prev -> "差 ${prev - score} 分就能超过你上一局"
+    score == prev -> "和上一局打平，再来一把超过它"
+    else -> "比上一局多 ${score - prev} 分，下一把再往上拱一拱"
+}
+
+/** 低时间 / 低生命时钟滴答：每秒响一次 */
+@Composable
+fun LowTimeTicker(leftMs: Int, soundOn: Boolean, thresholdMs: Int = 8000) {
+    val sec = (leftMs + 999) / 1000
+    LaunchedEffect(sec) {
+        if (leftMs in 1..thresholdMs) Sound.play(Sound.Cue.TICK, force = soundOn)
+    }
+}
+
+// ————————————————————— 小木牌 / 锅铲形按钮 —————————————————————
+
+private val SpatulaShape = GenericShape { size, _ ->
+    addPath(spatulaOutline(size.width, size.height))
+}
+
+/** 锅铲轮廓：铲面 + 短柄先各自成形再求并集，描边只走最外圈一条线（否则接缝处会多出一道弧线） */
+private fun spatulaOutline(w: Float, h: Float): Path {
+    val blade = Path().apply {
+        addRoundRect(
+            RoundRect(
+                rect = Rect(w * 0.04f, 0f, w * 0.96f, h * 0.76f),
+                cornerRadius = CornerRadius(h * 0.20f, h * 0.20f)
+            )
+        )
+    }
+    val handle = Path().apply {
+        addRoundRect(
+            RoundRect(
+                rect = Rect(w * 0.39f, h * 0.46f, w * 0.61f, h),
+                cornerRadius = CornerRadius(h * 0.12f, h * 0.12f)
+            )
+        )
+    }
+    return Path().apply { op(blade, handle, PathOperation.Union) }
+}
+
+/**
+ * 小木牌按钮：两块木纹 + 两颗钉子，按下先挤压再弹回（Q 弹）。
+ */
+@Composable
+fun WoodSignButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tone: Color = Tokens.Tomato,
+    height: Dp = 56.dp,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    // 按下压扁（scaleX 变宽、scaleY 变矮），松手用弹簧回弹
+    val sx by animateFloatAsState(
+        targetValue = if (pressed && enabled) 1.045f else 1f,
+        animationSpec = spring(dampingRatio = 0.38f, stiffness = 1000f),
+        label = "woodSx"
+    )
+    val sy by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = 0.38f, stiffness = 1000f),
+        label = "woodSy"
+    )
+    val woodTop = if (enabled) Color(0xFFD89A5B) else Color(0xFFCBBCAD)
+    val woodBot = if (enabled) Color(0xFFB8763C) else Color(0xFFB3A698)
+    val depth = if (enabled) (tone.darken(0.35f)) else Color(0xFF9C8E80)
+    Box(
+        modifier
+            .graphicsLayer {
+                scaleX = sx
+                scaleY = sy
+            }
+            .height(height)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        // 木牌下的深色厚度（像小木牌有厚度）
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(height)
+                .padding(top = 4.dp)
+                .clip(RoundedCornerShape(15.dp))
+                .background(depth.copy(alpha = 0.65f))
+        )
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .height(height)
+                .clip(RoundedCornerShape(15.dp))
+                .background(Brush.verticalGradient(listOf(woodTop, woodBot)))
+                .border(2.dp, Color(0xFF8C5A2B).copy(alpha = if (enabled) 0.55f else 0.25f), RoundedCornerShape(15.dp))
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // 木纹 + 钉子（两颗小圆钉由两边的圆点表示）
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Text("●", fontSize = 5.sp, color = Color(0xFF6E4A26).copy(alpha = 0.65f))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text,
+                    color = if (enabled) Color(0xFFFFF8EC) else Color(0xFFF4EEE7),
+                    fontSize = 16.5.sp,
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.6.sp,
+                    style = TextStyle(shadow = Shadow(color = Color(0x66000000), blurRadius = 3f, offset = Offset(0f, 1.5f)))
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("●", fontSize = 5.sp, color = Color(0xFF6E4A26).copy(alpha = 0.65f))
+            }
+        }
+    }
+}
+
+/**
+ * 锅铲形按钮：白铲面 + 木色长柄，按下去也压扁回弹。
+ */
+@Composable
+fun SpatulaButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tone: Color = Tokens.Tomato,
+    height: Dp = 56.dp,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val sx by animateFloatAsState(
+        targetValue = if (pressed && enabled) 1.035f else 1f,
+        animationSpec = spring(dampingRatio = 0.38f, stiffness = 1000f),
+        label = "spSx"
+    )
+    val sy by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.93f else 1f,
+        animationSpec = spring(dampingRatio = 0.38f, stiffness = 1000f),
+        label = "spSy"
+    )
+    Box(
+        modifier
+            .graphicsLayer { scaleX = sx; scaleY = sy }
+            .height(height)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .height(height)
+                .clip(SpatulaShape)
+                .background(
+                    if (enabled) Brush.verticalGradient(listOf(Color.White, Color(0xFFFFF3E6)))
+                    else Brush.verticalGradient(listOf(Color(0xFFF1E7DC), Color(0xFFE9DED2)))
+                )
+                .border(1.6.dp, tones(tone, enabled), SpatulaShape)
+                .padding(bottom = height * 0.28f),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text,
+                color = if (enabled) tone else Tokens.InkFaint,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
+        // 铲眼小洞
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = height * 0.10f)
+                .size(6.dp)
+                .clip(RoundedCornerShape(50))
+                .background(tones(tone, enabled).copy(alpha = 0.55f))
+        )
+    }
+}
+
+private fun tones(tone: Color, enabled: Boolean) = if (enabled) tone.copy(alpha = 0.75f) else Tokens.Line
+
+/** 统一主按钮：木牌 */
+@Composable
+fun ArcadePrimary(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, tone: Color = Tokens.Tomato, onClick: () -> Unit) {
+    WoodSignButton(text = text, modifier = modifier, enabled = enabled, tone = tone, onClick = onClick)
+}
+
+/** 统一次按钮：锅铲 */
+@Composable
+fun ArcadeSecondary(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, tone: Color = Tokens.Tomato, onClick: () -> Unit) {
+    SpatulaButton(text = text, modifier = modifier, enabled = enabled, tone = tone, onClick = onClick)
+}
+
+// ————————————————————— 面条计时条 —————————————————————
+
+/**
+ * 不再用直线进度条：一根正在被吃掉的「面条」，时间越少越短，末端一颗肉丸当进度头。
+ * 最后 8 秒整根面会变红并呼吸闪烁。
+ */
+@Composable
+fun NoodleTimerBar(
+    leftMs: Int,
+    totalMs: Int,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    val frac = (leftMs.toFloat() / totalMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+    val urgent = leftMs in 1..8000
+    val pulse by rememberInfiniteTransition(label = "noodle").animateFloat(
+        initialValue = 0.45f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(320, easing = LinearEasing), RepeatMode.Reverse),
+        label = "np"
+    )
+    val a = if (urgent) (0.55f + 0.45f * pulse) else 1f
+    Canvas(modifier.fillMaxWidth().height(26.dp)) {
+        val cy = size.height / 2f
+        val w = size.width
+        val stroke = 6.5.dp.toPx()
+        // 碗沿轨道：一条浅色虚线，表示「原本有多长」
+        val trackColor = Color(0xFFEAD6BF)
+        drawLine(trackColor, Offset(0f, cy), Offset(w, cy), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+        val endX = w * frac
+        if (endX > 2f) {
+            // 波浪面条
+            val path = Path()
+            val amp = 3.6.dp.toPx()
+            val wave = 15.dp.toPx()
+            var x = 0f
+            path.moveTo(0f, cy)
+            while (x <= endX) {
+                path.lineTo(x, cy + sin((x / wave) * 2f * PI.toFloat()) * amp)
+                x += 2f
+            }
+            path.lineTo(endX, cy)
+            val outer = if (urgent) Tokens.Red.copy(alpha = a) else Color(0xFFE3A63C)
+            val inner = if (urgent) Color(0xFFFF8A7A).copy(alpha = a) else Color(0xFFFFE69A)
+            drawPath(path, outer, style = Stroke(width = stroke + 3.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(path, inner, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            // 末端一颗肉丸（正在被吃掉的位置）
+            val r = 7.dp.toPx()
+            val ballColor = if (urgent) Tokens.Red.copy(alpha = a) else accent
+            drawCircle(ballColor, r, Offset(endX.coerceAtMost(w - r), cy))
+            drawCircle(Color.White.copy(alpha = 0.55f * a), r * 0.32f, Offset(endX.coerceAtMost(w - r) - r * 0.3f, cy - r * 0.3f))
+        }
+    }
+}
+
+// ————————————————————— 时间/生命告急闪烁 —————————————————————
+
+/** 低时间 / 低生命：整屏边缘红色呼吸闪烁 */
+@Composable
+fun UrgentFlash(active: Boolean, modifier: Modifier = Modifier, color: Color = Tokens.Red) {
+    if (!active) return
+    val a by rememberInfiniteTransition(label = "urgent").animateFloat(
+        initialValue = 0.12f, targetValue = 0.55f,
+        animationSpec = infiniteRepeatable(tween(360), RepeatMode.Reverse),
+        label = "ua"
+    )
+    Box(
+        Modifier
+            .then(modifier)
+            .border(5.dp, color.copy(alpha = a))
+    )
+}
+
+// ————————————————————— 开局「开火」信号 —————————————————————
+
+/** 开局 1.2 秒的「开火！」闪字，配 IGNITE 音效 */
+@Composable
+fun FireSignal(token: Int, modifier: Modifier = Modifier) {
+    val p = remember(token) { Animatable(1f) }
+    LaunchedEffect(token) {
+        if (token > 0) {
+            p.snapTo(0f)
+            p.animateTo(1f, tween(1300, easing = LinearEasing))
+        }
+    }
+    if (token <= 0) return
+    val t = p.value
+    val fade = if (t < 0.72f) 1f else ((1f - t) / 0.28f).coerceIn(0f, 1f)
+    val sc = 0.7f + 0.45f * (t / 0.22f).coerceAtMost(1f) - if (t > 0.22f) 0.12f * ((t - 0.22f) / 0.78f) else 0f
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        Text(
+            "开火！",
+            fontSize = 30.sp,
+            fontWeight = FontWeight.Black,
+            fontStyle = FontStyle.Italic,
+            color = Color(0xFFFFE066),
+            style = TextStyle(
+                shadow = Shadow(color = Color(0xFFD9351E), blurRadius = 12f, offset = Offset(2f, 3f))
+            ),
+            modifier = Modifier
+                .padding(top = 14.dp)
+                .graphicsLayer {
+                    alpha = fade
+                    scaleX = sc
+                    scaleY = sc
+                    rotationZ = -6f
+                }
+        )
+    }
+}
+
+// ————————————————————— 圆体粗字分数 —————————————————————
+
+/**
+ * 统一分数：圆润粗字（SansSerif Black），得分时数字弹一下；
+ * 连击（combo >= 2）时旁边有小火苗/小蒜瓣跳动。
+ */
+@Composable
+fun PopScore(
+    score: Int,
+    popToken: Int,
+    combo: Int = 0,
+    accent: Color = Tokens.TomatoDeep,
+    fontSize: Int = 34,
+    modifier: Modifier = Modifier,
+    label: String? = "分"
+) {
+    val pop = remember { Animatable(1f) }
+    LaunchedEffect(popToken) {
+        if (popToken > 0) {
+            pop.snapTo(1f)
+            pop.animateTo(1.22f, tween(80))
+            pop.animateTo(1f, tween(160))
+        }
+    }
+    val bounce by rememberInfiniteTransition(label = "combo").animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(360, easing = LinearEasing), RepeatMode.Reverse),
+        label = "cb"
+    )
+    Row(
+        modifier.graphicsLayer {
+            scaleX = pop.value
+            scaleY = pop.value
+        },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            "$score",
+            fontSize = fontSize.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Black,
+            color = accent,
+            lineHeight = (fontSize + 2).sp,
+            style = TextStyle(
+                shadow = Shadow(color = Color.White.copy(alpha = 0.9f), blurRadius = 4f, offset = Offset(0f, 2f))
+            )
+        )
+        if (label != null) {
+            Spacer(Modifier.width(3.dp))
+            Text(label, fontSize = 11.sp, color = Tokens.InkFaint, modifier = Modifier.padding(top = (fontSize * 0.35f).dp))
+        }
+        if (combo >= 2) {
+            Spacer(Modifier.width(4.dp))
+            Text(
+                if (combo >= 5) "🔥" else "🧄",
+                fontSize = (fontSize * 0.42f).coerceIn(12f, 22f).sp,
+                modifier = Modifier
+                    .graphicsLayer {
+                        translationY = -5.dp.toPx() * bounce
+                        scaleX = 0.9f + 0.25f * bounce
+                        scaleY = 0.9f + 0.25f * bounce
+                    }
+            )
+            Text(
+                "x$combo",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Black,
+                color = Color(0xFFE4572E),
+                modifier = Modifier.padding(start = 1.dp)
+            )
+        }
+    }
+}
+
+// ————————————————————— 今日营业额卡片 —————————————————————
+
+/**
+ * 大厅顶部：四个游戏共用的「今日营业额」进度条 + 老板碎碎念 + 节点奖励。
+ */
+@Composable
+fun DailyRevenueCard(revenue: Int, nodes: Int, modifier: Modifier = Modifier) {
+    val frac = (revenue.toFloat() / DAILY_TARGET).coerceIn(0f, 1f)
+    val pulse by rememberInfiniteTransition(label = "rev").animateFloat(
+        initialValue = 0.6f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "rv"
+    )
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Tokens.RCard))
+            .background(Brush.verticalGradient(listOf(Color(0xFFFFF2DC), Color(0xFFFFE7C9))))
+            .border(1.dp, Color(0xFFF0CFA2), RoundedCornerShape(Tokens.RCard))
+            .padding(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("今日营业额", fontSize = 14.sp, fontWeight = FontWeight.Black, color = Tokens.Ink)
+            Spacer(Modifier.weight(1f))
+            Text(
+                "¥$revenue",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Black,
+                color = Tokens.TomatoDeep
+            )
+            Text(" / ¥$DAILY_TARGET", fontSize = 10.5.sp, color = Tokens.InkFaint)
+        }
+        Spacer(Modifier.height(9.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(14.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.7f))
+                .border(1.dp, Color(0xFFEBD3B7), RoundedCornerShape(50))
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(frac)
+                    .height(14.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color(0xFFFFC24D), Color(0xFFFF8A3D), Tokens.Tomato)
+                        )
+                    )
+            )
+            // 四个老板节点
+            Row(Modifier.fillMaxWidth().height(14.dp)) {
+                listOf("水电", "换锅", "隔壁桌", "鸡腿").forEach { tag ->
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text(
+                            tag,
+                            fontSize = 7.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (frac >= 0.25f * (listOf("水电", "换锅", "隔壁桌", "鸡腿").indexOf(tag) + 1)) Color.White else Tokens.InkFaint
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            bossCurrentLine(revenue, nodes),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Tokens.TomatoDeep,
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.White.copy(alpha = 0.65f))
+                .padding(horizontal = 9.dp, vertical = 5.dp)
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            if (nodes <= 0) {
+                "每玩一局都算营业额 · 每到 25% 老板发一份小奖励"
+            } else {
+                "老板奖励已生效：合成可撤销 ${1 + nodes} 次 · 拍蒜 +${nodes * 2}s · 记菜单 +${nodes}s · 哐哐吃 ${3 + nodes.coerceAtMost(2)} 条命"
+            },
+            fontSize = 10.5.sp,
+            color = Tokens.InkSoft,
+            lineHeight = 15.sp
+        )
+    }
+}
+
+// ————————————————————— 结算「差一点」提示条 —————————————————————
+
+@Composable
+fun HintRows(hints: List<String>, accent: Color, modifier: Modifier = Modifier) {
+    if (hints.isEmpty()) return
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        hints.forEach { h ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accent.copy(alpha = 0.09f))
+                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("💡", fontSize = 11.sp)
+                Spacer(Modifier.width(5.dp))
+                Text(h, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Tokens.Ink, lineHeight = 16.sp)
+            }
+        }
+    }
+}
+
+/** 小气泡对话框（客人/娃娃/蒜头共用） */
+@Composable
+fun SpeechBubble(
+    text: String,
+    modifier: Modifier = Modifier,
+    bg: Color = Color.White,
+    fg: Color = Tokens.Ink,
+    fontSize: Int = 12,
+    tail: Boolean = true
+) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text,
+            fontSize = fontSize.sp,
+            fontWeight = FontWeight.Bold,
+            color = fg,
+            lineHeight = (fontSize + 4).sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(bg)
+                .border(1.2.dp, fg.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 9.dp, vertical = 5.dp)
+        )
+        if (tail) {
+            Text("▼", fontSize = 8.sp, color = bg, modifier = Modifier.offset(y = (-2).dp))
+        }
+    }
+}

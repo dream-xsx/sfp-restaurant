@@ -39,18 +39,19 @@ fun Sprite(
 /** 该 id 是否有位图素材；没有时可退回代码绘制。 */
 fun hasSprite(id: String): Boolean = SPRITE_IDS.containsKey(id)
 
-/** 合成第 level 级食材对应的素材 id（马卡龙果冻风，独立前缀避免串风格）。 */
+/**
+ * 合成第 level 级食材对应的素材 id（马卡龙果冻风，独立前缀避免串风格）。
+ * 9 级新链：蒜 → 葱 → 蛋 → 鸡腿 → 蟹 → 鲍鱼 → 海参 → 和牛 → 大龙虾
+ */
 fun mergeSpriteId(level: Int): String = when (level) {
     1 -> "mg_garlic"
     2 -> "mg_scallion"
     3 -> "mg_egg"
-    4 -> "mg_pork"
-    5 -> "mg_shrimp"
-    6 -> "mg_crab"
-    7 -> "mg_abalone"
-    8 -> "mg_fish"
-    9 -> "mg_seacucumber"
-    10 -> "mg_wagyu"
+    4 -> "mg_chicken"
+    5 -> "mg_crab"
+    6 -> "mg_abalone"
+    7 -> "mg_seacucumber"
+    8 -> "mg_wagyu"
     else -> "mg_lobster"
 }
 

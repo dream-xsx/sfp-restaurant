@@ -1,6 +1,12 @@
 package com.cheffoodie.app.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,9 +22,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -29,9 +38,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -57,7 +68,6 @@ private val MENU_POOL = listOf(
 )
 
 /** 菜名 → 位图素材 id。没对应的图就退回原来的汉字牌。 */
-/** 手绘绘本风的菜牌素材，独立前缀避免和哐哐吃的奶油风串味。 */
 private val DISH_ART = mapOf(
     "红烧肉" to "mm_dish_hongshaorou",
     "油焖虾" to "mm_dish_youmenxia",
@@ -66,7 +76,7 @@ private val DISH_ART = mapOf(
     "阳春面" to "mm_dish_yangchunmian",
     "例汤" to "mm_dish_lishuitang",
     "清蒸鱼" to "mm_dish_qingzhengyu",
-    "麻婆豆腐" to "mm_dish_mapodofu",
+    "麻婆豆腐" to "mm_dish_mapodoufu",
     "口水鸡" to "mm_dish_koushuiji",
     "蒜泥黄瓜" to "mm_dish_suannihuanggua",
     "蛋炒饭" to "mm_dish_dancaofan",
@@ -75,23 +85,31 @@ private val DISH_ART = mapOf(
 
 private val MenuItem.art: String get() = DISH_ART[name] ?: ""
 
+/** 今日隐藏菜在牌堆里的占位 id */
+private const val HIDDEN_ID = 100
+private const val HIDDEN_BONUS = 25
+
 /**
  * 第 N 关几对牌、给多长时间。
- *
- * 之前是三关一个样（牌数按档跳、时间按档减），前几关太温吞。
- * 现在**每关都在动**：每两关多一对牌，每关少 1.5 秒 ——
- * 玩家每次点「下一关」都能感到紧了一点，但一次只紧一点点。
+ * 初始 8 张牌（4 对）保留，之后每三关多一对；时间放宽（45s 起、每关 -1s、最低 28s）。
  */
 private fun memoryConfig(level: Int): Pair<Int, Int> {
     val lv = level.coerceAtLeast(1)
-    val pairs = (3 + (lv - 1) / 2).coerceAtMost(9)
-    // 时间放宽：首关 42 秒，每关只减 1 秒，最低 28 秒（之前 34 秒起、每关减 1.5 秒，偏难）
-    val secs = (42 - (lv - 1)).coerceAtLeast(28)
+    val pairs = (4 + (lv - 1) / 3).coerceAtMost(9)
+    val secs = (45 - (lv - 1)).coerceAtLeast(28)
     return pairs to secs
 }
 
 /** 过关时剩余时间折算成分数：一秒 5 分，鼓励记牢了快收 */
 private const val TIME_BONUS_PER_SEC = 5
+
+/** 客人心情：期待 → 无聊 → 打哈欠 → 看手机 */
+private fun guestMood(frac: Float): Pair<String, String> = when {
+    frac > 0.65f -> "😊" to "期待"
+    frac > 0.40f -> "😐" to "无聊"
+    frac > 0.20f -> "🥱" to "打哈欠"
+    else -> "📱" to "看手机"
+}
 
 @Composable
 fun MenuMemoryScreen(
@@ -100,6 +118,8 @@ fun MenuMemoryScreen(
     bestLevel: Int,
     assist: AssistBridge,
     soundOn: Boolean,
+    perks: ArcadePerks,
+    prevScoreIn: Int,
     onRunOver: (Int, Int) -> Boolean,
     onBack: () -> Unit
 ) {
@@ -108,35 +128,64 @@ fun MenuMemoryScreen(
     var deck by remember { mutableStateOf(listOf<Int>()) }
     var flipped by remember { mutableStateOf(listOf<Int>()) }
     var matched by remember { mutableStateOf(setOf<Int>()) }
+    var hiddenPos by remember { mutableIntStateOf(-1) }
+    var hiddenItem by remember { mutableStateOf<MenuItem?>(null) }
     var moves by remember { mutableIntStateOf(0) }
     var misses by remember { mutableIntStateOf(0) }
     var score by remember { mutableIntStateOf(0) }
     var levelScore by remember { mutableIntStateOf(0) }
     var chain by remember { mutableIntStateOf(0) }
-    // 开局卡上显示的时间要和实际给的时间一致，别再写死 60 秒
+    var maxChain by remember { mutableIntStateOf(0) }
     var leftMs by remember { mutableIntStateOf(memoryConfig(1).second * 1000) }
     var runId by remember { mutableIntStateOf(0) }
     var isNew by remember { mutableStateOf(false) }
     var submitted by remember { mutableStateOf(false) }
     var clearGain by remember { mutableStateOf("") }
-    // 这一局已经用掉搭子的助力了：每局只能复活一次
     var assistUsed by remember { mutableStateOf(false) }
+    var popToken by remember { mutableIntStateOf(0) }
+    // 客人小剧场
+    var guestSay by remember { mutableStateOf("老板，我今天想吃这几样！") }
+    var wishDish by remember { mutableStateOf<MenuItem?>(null) }
+    var wishText by remember { mutableStateOf("") }
+    var timedOut by remember { mutableStateOf(false) }
+    var fireToken by remember { mutableIntStateOf(0) }
+    var edgeFlashToken by remember { mutableIntStateOf(0) }
+    // 结算用
+    val prevScore = remember { prevScoreIn }
+    var comment by remember { mutableStateOf("") }
+    var hints by remember { mutableStateOf(listOf<String>()) }
+    var endTitle by remember { mutableStateOf(bossRunTitle()) }
+    var endRetryLabel by remember { mutableStateOf("再来一局") }
 
     val cfg = memoryConfig(level)
     val pairs = cfg.first
+    val totalMs = cfg.second * 1000 + perks.memorySec * 1000
 
+    fun pairCount(s: Set<Int>): Int = s.count { it != hiddenPos } / 2
+
+    /** 发牌：上一局客人点的「下次想吃的」变成今日隐藏菜彩蛋牌 */
     fun deal(lv: Int) {
         val (p, _) = memoryConfig(lv)
         val picked = MENU_POOL.shuffled(Random(System.nanoTime())).take(p)
-        deck = (picked + picked).mapIndexed { _, item -> MENU_POOL.indexOf(item) }.shuffled(Random(System.nanoTime()))
+        val base = (picked + picked).map { MENU_POOL.indexOf(it) }.toMutableList()
+        val bonus = wishDish?.takeIf { it !in picked }
+        if (bonus != null) base.add(HIDDEN_ID)
+        val shuffled = base.shuffled(Random(System.nanoTime()))
+        deck = shuffled
+        hiddenPos = shuffled.indexOf(HIDDEN_ID)
+        hiddenItem = bonus
         flipped = emptyList()
         matched = emptySet()
         moves = 0
         misses = 0
         levelScore = 0
         chain = 0
-        leftMs = memoryConfig(lv).second * 1000
+        leftMs = memoryConfig(lv).second * 1000 + perks.memorySec * 1000
+        timedOut = false
+        guestSay = "老板，我今天想吃这几样！"
         runId += 1
+        fireToken += 1
+        Sound.play(Sound.Cue.IGNITE, force = soundOn)
         phase = GamePhase.PLAY
     }
 
@@ -146,22 +195,48 @@ fun MenuMemoryScreen(
         isNew = false
         submitted = false
         assistUsed = false
-        // 上一局没人应下来的求助别带进新的一局
+        // 注意：wishDish 不能在这里清掉——客人上一局刚说的「下次想吃的」要在这一局的牌堆里变成隐藏菜
         if (assist.state == "ok") assist.consume()
         deal(1)
-        Sound.play(Sound.Cue.START, force = soundOn)
     }
 
-    fun finish() {
+    fun pickWish() {
+        val cur = deck.mapNotNull { id -> MENU_POOL.getOrNull(id) }.map { it.name }.toSet()
+        val cand = MENU_POOL.filter { it.name !in cur }.ifEmpty { MENU_POOL }
+        val w = cand.random()
+        wishDish = w
+        wishText = if (Random.nextBoolean()) "下次我想吃${w.name}！" else "下次带朋友来，还想吃${w.name}！"
+    }
+
+    fun finish(timeout: Boolean = false) {
         if (phase == GamePhase.OVER) return
         phase = GamePhase.OVER
-        Sound.play(Sound.Cue.OVER, force = soundOn)
+        Sound.stopAmbient()
+        Sound.play(Sound.Cue.COVER, force = soundOn)
+        timedOut = timeout
         isNew = onRunOver(score, level)
         submitted = true
+        if (timeout) {
+            endTitle = "客人：那我先走了……"
+            comment = "客人：我等得花都谢了……"
+            endRetryLabel = "追出去说马上好"
+        } else {
+            endTitle = bossRunTitle()
+            comment = randomBossComment()
+            endRetryLabel = "再来一局"
+        }
+        val list = ArrayList<String>()
+        diffHint(score, prevScore)?.let { list.add(it) }
+        val need = pairs - pairCount(matched)
+        if (need > 0) list.add("第 $level 关还差 $need 对就翻完了")
+        if (maxChain >= 2) list.add("最长连对 x$maxChain，翻对别停手")
+        hints = list
+        pickWish()
     }
 
     /** 中途退出：按当前分数结算进榜 */
     fun exit() {
+        Sound.stopAmbient()
         if (!submitted && score > 0) onRunOver(score, level)
         submitted = true
         onBack()
@@ -169,12 +244,14 @@ fun MenuMemoryScreen(
 
     /** 搭子点头了：这一关的牌原样留着，补一段时间接着记 */
     fun revive() {
-        leftMs = (memoryConfig(level).second * 600).coerceAtLeast(12_000)
+        leftMs = (memoryConfig(level).second * 600 + perks.memorySec * 1000).coerceAtLeast(12_000)
+        timedOut = false
+        guestSay = "老板说他马上就好！"
         phase = GamePhase.PLAY
         runId += 1
+        Sound.startAmbient(force = soundOn)
     }
 
-    // 对方同意助力 → 原地复活（每局一次）
     LaunchedEffect(assist.state, phase) {
         if (phase != GamePhase.OVER || assistUsed || assist.state != "ok") return@LaunchedEffect
         assistUsed = true
@@ -182,150 +259,242 @@ fun MenuMemoryScreen(
         revive()
     }
 
+    LaunchedEffect(phase) {
+        if (phase == GamePhase.PLAY) Sound.startAmbient(force = soundOn) else Sound.stopAmbient()
+    }
+    DisposableEffect(Unit) { onDispose { Sound.stopAmbient() } }
+
     // 计时
-    LaunchedEffect(runId) {
+    LaunchedEffect(runId, phase) {
+        if (phase != GamePhase.PLAY) return@LaunchedEffect
         while (phase == GamePhase.PLAY && leftMs > 0) {
             delay(100)
             leftMs = (leftMs - 100).coerceAtLeast(0)
         }
-        if (phase == GamePhase.PLAY && leftMs <= 0) finish()
+        if (phase == GamePhase.PLAY && leftMs <= 0) {
+            edgeFlashToken += 1
+            finish(timeout = true)
+        }
     }
+    LowTimeTicker(leftMs = leftMs, soundOn = soundOn, thresholdMs = 8000)
 
-    // 翻满两张就判一次；时间到之后不能再给已经翻开的牌加分
+    // 翻满两张就判一次（翻错不立刻盖回：愣 0.8 秒再盖，给足记忆时间）
     LaunchedEffect(flipped, deck, phase) {
         if (phase != GamePhase.PLAY) return@LaunchedEffect
         if (flipped.size == 2) {
-            delay(120)
+            delay(140)
             moves += 1
             val a = flipped[0]
             val b = flipped[1]
-            if (deck.getOrNull(a) == deck.getOrNull(b)) {
+            if (deck.getOrNull(a) == deck.getOrNull(b) && deck.getOrNull(a) != HIDDEN_ID) {
                 matched = matched + a + b
                 chain += 1
+                if (chain > maxChain) maxChain = chain
                 val add = 8 + chain * 2
                 score += add
                 levelScore += add
-                Sound.play(Sound.Cue.HIT, force = soundOn)
+                popToken += 1
+                val item = MENU_POOL.getOrNull(deck.getOrNull(a) ?: 0)
+                guestSay = "叮！${item?.name ?: "这道菜"}划掉～"
+                Sound.play(Sound.Cue.POP, force = soundOn)
+                if (chain % 3 == 0) Sound.playChop(force = soundOn, step = (chain / 3 - 1).coerceIn(0, 4))
                 flipped = emptyList()
-                if (matched.size == deck.size) {
+                if (pairCount(matched) == pairs) {
                     Sound.play(Sound.Cue.CLEAR, force = soundOn)
-                    // 零失误额外奖 20 分：鼓励「记一遍就全对」而不是靠反复试
                     val perfect = misses == 0
                     if (perfect) {
                         score += 20
                         levelScore += 20
                     }
-                    // 剩下的时间折成分数：记牢了就快点收，别磨到最后一秒
                     val leftSec = (leftMs + 999) / 1000
                     val timeBonus = leftSec * TIME_BONUS_PER_SEC
                     score += timeBonus
                     levelScore += timeBonus
                     clearGain = "本关 ${levelScore} 分" +
                         (if (perfect) " · 一次过 +20" else "") +
-                        " · 剩 ${leftSec}s +$timeBonus"
+                        " · 剩 ${leftSec}s +$timeBonus" +
+                        " · 客人：上菜速度可以，下次还来"
+                    guestSay = "上菜速度可以，下次还来！"
+                    pickWish()
                     phase = GamePhase.CLEAR
                 }
             } else {
-                delay(700)
+                delay(800)
                 if (phase != GamePhase.PLAY) return@LaunchedEffect
                 misses += 1
                 chain = 0
                 flipped = emptyList()
+                if (Random.nextFloat() < 0.5f) guestSay = "老板，记错啦～"
             }
+        }
+    }
+
+    // 客人台词过一会儿回到心情台词
+    LaunchedEffect(guestSay) {
+        if (phase == GamePhase.PLAY && guestSay != "老板，我今天想吃这几样！") {
+            delay(1700)
+            if (phase == GamePhase.PLAY) guestSay = ""
         }
     }
 
     fun tapCard(i: Int) {
         if (phase != GamePhase.PLAY) return
-        if (i in matched || i in flipped || flipped.size >= 2) return
+        if (flipped.size >= 2) return
+        // 今日隐藏菜：翻到就加钱，不占配对数，不影响过关
+        if (i == hiddenPos) {
+            if (i in matched) return
+            matched = matched + i
+            score += HIDDEN_BONUS
+            levelScore += HIDDEN_BONUS
+            popToken += 1
+            guestSay = "今日隐藏菜！${hiddenItem?.name ?: "彩蛋"} +$HIDDEN_BONUS"
+            Sound.play(Sound.Cue.GOLD, force = soundOn)
+            return
+        }
+        if (i in matched || i in flipped) return
         flipped = flipped + i
-        Sound.play(Sound.Cue.FLIP, force = soundOn)
+        Sound.play(Sound.Cue.WOOD, force = soundOn)
     }
 
-    GameScaffold(
-        game = game,
-        best = best,
-        onBack = { exit() },
-        level = level,
-        hud = {
-            GameChip("第 $level 关", "${matched.size / 2}/$pairs", accent = game.accent)
-            GameChip("分数", "$score")
-            GameChip("时间", "${(leftMs + 999) / 1000}s", alert = leftMs <= 10_000)
-            if (chain >= 2) GameChip("连对", "x$chain", accent = Tokens.Gold)
-        },
-        overlay = when (phase) {
-            GamePhase.CLEAR -> {
-                {
-                    LevelClearCard(level = level, gained = clearGain, accent = game.accent) {
-                        level += 1
-                        deal(level)
+    val frac = (leftMs.toFloat() / totalMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+    val (moodEmoji, moodLabel) = guestMood(frac)
+    val showSay = if (phase == GamePhase.PLAY) guestSay.ifBlank { when {
+        frac > 0.65f -> "老板，慢慢记，我不急～"
+        frac > 0.40f -> "老板，有点慢了哦……"
+        frac > 0.20f -> "啊——哈——（打哈欠）"
+        else -> "（客人开始看手机）"
+    } } else guestSay
+
+    Box(Modifier.fillMaxSize()) {
+        // 系统返回键也走 exit()：中途退出同样按当前分数结算进榜
+        BackHandler { exit() }
+        GameScaffold(
+            game = game,
+            best = best,
+            onBack = { exit() },
+            level = level,
+            hud = {
+                GameChip("第 $level 关", "${pairCount(matched)}/$pairs", accent = game.accent)
+                GameChip("时间", "${(leftMs + 999) / 1000}s", alert = leftMs <= 10_000)
+                Spacer(Modifier.weight(1f))
+                PopScore(score = score, popToken = popToken, combo = chain, accent = game.accent, fontSize = 30)
+            },
+            overlay = when (phase) {
+                GamePhase.CLEAR -> {
+                    {
+                        LevelClearCard(level = level, gained = clearGain, accent = game.accent) {
+                            level += 1
+                            deal(level)
+                        }
                     }
                 }
+                GamePhase.OVER -> {
+                    {
+                        RunOverCard(
+                            game = game,
+                            title = endTitle,
+                            score = score,
+                            level = level,
+                            bestScore = best,
+                            bestLevel = bestLevel,
+                            isNew = isNew,
+                            note = "第 $level 关 $moves 步收走 ${pairCount(matched)} 对。" +
+                                (if (wishText.isNotBlank()) " 客人留言：$wishText" else ""),
+                            comment = comment,
+                            hints = hints,
+                            retryLabel = endRetryLabel,
+                            assist = if (assistUsed) null else assist,
+                            onRetry = {
+                                Sound.play(Sound.Cue.NEXT, force = soundOn)
+                                startRun()
+                            },
+                            onExit = { exit() }
+                        )
+                    }
+                }
+                else -> null
             }
-            GamePhase.OVER -> {
-                {
-                    RunOverCard(
-                        game = game,
-                        title = if (leftMs <= 0) "脑容量不够啦" else "这菜记不住",
-                        score = score,
-                        level = level,
-                        bestScore = best,
-                        bestLevel = bestLevel,
-                        isNew = isNew,
-                        note = "第 $level 关 $moves 步收走 ${matched.size / 2} 对。",
-                        assist = if (assistUsed) null else assist,
-                        onRetry = { startRun() },
-                        onExit = { exit() }
-                    )
+        ) {
+            if (phase == GamePhase.PLAY || phase == GamePhase.CLEAR) {
+                Column(Modifier.weight(1f)) {
+                    // 客人耐心条（面条式）+ 客人心情表情
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("客人耐心", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Tokens.InkSoft)
+                        NoodleTimerBar(leftMs = leftMs, totalMs = totalMs, accent = game.accent, modifier = Modifier.weight(1f))
+                        Text("$moodEmoji $moodLabel", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Tokens.InkSoft)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    // 客人：头像 + 气泡 + 已划掉的菜
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0xFFFFF1DF)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (hasSprite("mm_guest")) {
+                                Sprite("mm_guest", Modifier.fillMaxSize().padding(2.dp))
+                            } else {
+                                GameArt(Modifier.fillMaxSize(), zoom = 1.3f) { u -> fatBoyArt(u, Face.HAPPY) }
+                            }
+                            Text(moodEmoji, fontSize = 15.sp, modifier = Modifier.align(Alignment.TopEnd))
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            SpeechBubble(text = showSay, fontSize = 11, tail = false, modifier = Modifier.fillMaxWidth())
+                            if (pairCount(matched) > 0) {
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    "已划掉 " + "✓".repeat(pairCount(matched).coerceAtMost(9)),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = Tokens.Green
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    if (hiddenPos >= 0 && hiddenPos !in matched) {
+                        Text(
+                            "✨ 桌面多了一张「今日隐藏菜」彩蛋牌 · 翻到 +$HIDDEN_BONUS 分",
+                            fontSize = 10.sp,
+                            color = Color(0xFF9A5B12),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(2.dp))
+                    }
+                    MemoryBoard(
+                        deck = deck,
+                        flipped = flipped,
+                        matched = matched,
+                        hiddenPos = hiddenPos,
+                        hiddenItem = hiddenItem,
+                        accent = game.accent,
+                        modifier = Modifier.weight(1f)
+                    ) { tapCard(it) }
                 }
             }
-            else -> null
-        }
-    ) {
-        if (phase == GamePhase.PLAY || phase == GamePhase.CLEAR) {
-            Column(Modifier.weight(1f)) {
-                TimeBar(leftMs = leftMs, totalMs = memoryConfig(level).second * 1000, accent = game.accent)
-                Spacer(Modifier.height(8.dp))
-                MemoryBoard(
-                    deck = deck,
-                    flipped = flipped,
-                    matched = matched,
+            if (phase == GamePhase.INTRO) {
+                LevelBanner(
+                    level = 1,
+                    goal = "${memoryConfig(1).first} 对菜牌 · 翻对菜名划掉 · 客人等得花都谢了会走人",
                     accent = game.accent,
-                    modifier = Modifier.weight(1f)
-                ) { tapCard(it) }
+                    title = "老板，点菜！",
+                    startLabel = "亮牌吧",
+                    perk = if (perks.any) "每关多 ${perks.memorySec} 秒" else null,
+                    onStart = { startRun() }
+                )
             }
         }
-        if (phase == GamePhase.INTRO) {
-            LevelBanner(
-                level = 1,
-                goal = "${memoryConfig(1).first} 对菜牌 · 记不住就等着挨骂",
-                accent = game.accent,
-                title = "记性好吗？",
-                startLabel = "亮牌吧",
-                onStart = { startRun() }
-            )
+        FireSignal(token = if (phase == GamePhase.PLAY) fireToken else 0, modifier = Modifier.align(Alignment.TopCenter))
+        if (phase == GamePhase.PLAY && leftMs <= 8000) {
+            UrgentFlash(active = true, modifier = Modifier.fillMaxSize())
         }
-    }
-}
-
-@Composable
-private fun TimeBar(leftMs: Int, totalMs: Int, accent: Color) {
-    val frac = (leftMs.toFloat() / totalMs.coerceAtLeast(1)).coerceIn(0f, 1f)
-    val urgent = leftMs <= 10_000
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(6.dp)
-            .clip(RoundedCornerShape(3.dp))
-            .background(Tokens.SurfaceDeep)
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth(frac)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(3.dp))
-                .background(if (urgent) Tokens.Red else accent)
-        )
     }
 }
 
@@ -334,12 +503,14 @@ private fun MemoryBoard(
     deck: List<Int>,
     flipped: List<Int>,
     matched: Set<Int>,
+    hiddenPos: Int,
+    hiddenItem: MenuItem?,
     accent: Color,
     modifier: Modifier = Modifier,
     onTap: (Int) -> Unit
 ) {
     if (deck.isEmpty()) return
-    val cols = if (deck.size <= 6) 3 else 4
+    val cols = if (deck.size <= 6) 3 else if (deck.size <= 12) 4 else 4
     val rows = (deck.size + cols - 1) / cols
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Column(
@@ -354,9 +525,11 @@ private fun MemoryBoard(
                     for (c in 0 until cols) {
                         val i = r * cols + c
                         if (i < deck.size) {
-                            val item = MENU_POOL[deck[i] % MENU_POOL.size]
+                            val hidden = i == hiddenPos
+                            val item = if (hidden) hiddenItem else MENU_POOL.getOrNull(deck[i] % MENU_POOL.size)
                             MemoryCard(
-                                item = item,
+                                item = item ?: MENU_POOL[0],
+                                hidden = hidden,
                                 open = i in flipped || i in matched,
                                 done = i in matched,
                                 accent = accent,
@@ -375,6 +548,7 @@ private fun MemoryBoard(
 @Composable
 private fun MemoryCard(
     item: MenuItem,
+    hidden: Boolean,
     open: Boolean,
     done: Boolean,
     accent: Color,
@@ -389,14 +563,17 @@ private fun MemoryCard(
             .clip(RoundedCornerShape(14.dp))
             .background(
                 when {
+                    hidden && done -> Color(0xFFFFF6D6)
+                    hidden -> Color(0xFFE8CFA0)
                     done -> Tokens.GreenSoft
                     open -> Color.White
                     else -> Color(0xFFD9BE9E)
                 }
             )
             .border(
-                1.2.dp,
+                if (hidden && !done) 1.6.dp else 1.2.dp,
                 when {
+                    hidden && !done -> Color(0xFFD9A61E)
                     done -> Tokens.Green.copy(alpha = 0.42f)
                     open -> accent.copy(alpha = 0.34f)
                     else -> Color(0xFFD3B997)
@@ -407,13 +584,20 @@ private fun MemoryCard(
         contentAlignment = Alignment.Center
     ) {
         if (flip <= 90f) {
-            // 背面：压暗的菜牌，中间一个淡淡的「菜」
+            // 背面：压暗的菜牌，中间一个淡淡的「菜」；隐藏菜背面带点金光
             Box(
                 Modifier.fillMaxSize().padding(7.dp).clip(RoundedCornerShape(9.dp))
-                    .background(Color(0x1FFFFFFF))
-                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(9.dp))
-            )
-            Text("菜", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Tokens.InkFaint.copy(alpha = 0.62f))
+                    .background(if (hidden) Color(0x33D9A61E) else Color(0x1FFFFFFF))
+                    .border(1.dp, if (hidden) Color(0x66D9A61E) else Color(0x33FFFFFF), RoundedCornerShape(9.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    if (hidden) "✨" else "菜",
+                    fontSize = if (hidden) 17.sp else 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (hidden) Color(0xFFB8860B) else Tokens.InkFaint.copy(alpha = 0.62f)
+                )
+            }
         } else {
             Column(
                 Modifier.fillMaxSize().padding(5.dp),
@@ -421,14 +605,10 @@ private fun MemoryCard(
                 verticalArrangement = Arrangement.Center
             ) {
                 if (hasSprite(item.art)) {
-                    // 菜图占满卡片主体，不再固定 50dp 高的小图
+                    // 菜图占满卡片主体
                     Sprite(item.art, Modifier.fillMaxWidth().weight(1f))
                 } else {
-                    Box(
-                        Modifier
-                            .weight(1f),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         Box(
                             Modifier
                                 .clip(RoundedCornerShape(50))
@@ -450,7 +630,36 @@ private fun MemoryCard(
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (done) Tokens.Green else Tokens.InkSoft,
+                    textDecoration = if (done) TextDecoration.LineThrough else null,
                     maxLines = 1
+                )
+            }
+            // 翻对了：角上一枚小勾，菜名被划掉
+            if (done) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(3.dp)
+                        .size(18.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (hidden) Color(0xFFD9A61E) else Tokens.Green),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("✓", fontSize = 11.sp, fontWeight = FontWeight.Black, color = Color.White)
+                }
+            }
+            if (hidden) {
+                Text(
+                    "隐藏菜 +$HIDDEN_BONUS",
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Color(0xFF9A5B12),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 2.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFFFFE9A8))
+                        .padding(horizontal = 5.dp, vertical = 1.dp)
                 )
             }
         }

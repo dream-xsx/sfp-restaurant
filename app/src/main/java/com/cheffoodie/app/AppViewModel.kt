@@ -32,6 +32,9 @@ import com.cheffoodie.app.data.Stock
 import com.cheffoodie.app.data.Sound
 import com.cheffoodie.app.data.Usage
 import com.cheffoodie.app.ui.Banner
+import com.cheffoodie.app.ui.DAILY_NODES
+import com.cheffoodie.app.ui.DAILY_TARGET
+import com.cheffoodie.app.ui.arcadeRevenue
 import com.cheffoodie.app.ui.Glyph
 import com.cheffoodie.app.ui.Tokens
 import kotlinx.coroutines.delay
@@ -223,6 +226,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var arcadeBoard by mutableStateOf<Map<String, List<ArcadeScore>>>(emptyMap())
         private set
 
+    // —— V2.0 今日营业额（四个游戏共用，跨天清零）与各游戏上一局分数 ——
+    var dailyRevenue by mutableStateOf(store.dailyRevenue())
+        private set
+
+    var dailyNodes by mutableStateOf(store.dailyNodes())
+        private set
+
+    var arcadeLast by mutableStateOf(store.loadArcadeLast())
+        private set
+
+    fun lastScoreOf(gameId: String): Int = arcadeLast[gameId] ?: 0
+
     fun bestOf(gameId: String): Int = arcadeBest[gameId] ?: 0
     fun bestLevelOf(gameId: String): Int = arcadeBestLevel[gameId] ?: 0
 
@@ -231,6 +246,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         var isNewRecord = false
         // 0 分不值得占榜：一局都没接到单就别往厨房榜上写名字
         if (score <= 0) return false
+        // 今日营业额：不论输赢都按本局得分往上推；每到 25% 解锁一个老板节点（一次性小奖励）
+        arcadeLast = arcadeLast + (gameId to score)
+        store.saveArcadeLast(arcadeLast)
+        val nv = dailyRevenue + arcadeRevenue(gameId, score)
+        val nn = ((nv.toLong() * DAILY_NODES) / DAILY_TARGET).toInt().coerceIn(0, DAILY_NODES)
+        dailyRevenue = nv
+        dailyNodes = maxOf(dailyNodes, nn)
+        store.saveDailyRevenue(dailyRevenue, dailyNodes)
         if (score > (arcadeBest[gameId] ?: 0)) {
             arcadeBest = arcadeBest + (gameId to score)
             store.saveArcade(arcadeBest)
