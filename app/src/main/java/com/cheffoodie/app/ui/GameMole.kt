@@ -409,7 +409,8 @@ fun TapGarlicScreen(
         val t = tuneOf(level)
         val (paceSpeed, paceDensity) = molePace(level)
         while (phase == GamePhase.PLAY) {
-            val stayBase = (830f / paceSpeed).toLong().coerceAtLeast(300L)
+            // 停留时间整体放宽 30%（原 830ms 基准太短，刚冒头就缩回去了）
+            val stayBase = (830f / paceSpeed * 1.3f).toLong().coerceAtLeast(390L)
             val gap = (540f / (paceSpeed * paceDensity)).toLong().coerceAtLeast(180L)
             // 10 连后：所有蒜头提前 0.1 秒冒头（给「预判」的爽感，而不是一味加快速度）
             val lead = if (combo >= 10) 100L else 0L

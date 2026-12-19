@@ -338,7 +338,7 @@ fun ArcadeGameScreen(vm: AppViewModel, gameId: String) {
         "mole" -> TapGarlicScreen(game, best, bestLevel, assist, vm.soundOn, toggleSound, items, consumeItem, prevScore, onRunOver, back)
         "memory" -> MenuMemoryScreen(game, best, bestLevel, assist, vm.soundOn, toggleSound, items, consumeItem, prevScore, onRunOver, back)
         "zombie" -> ZombieCannonScreen(game, best, bestLevel, assist, vm.soundOn, onRunOver, back)
-        else -> CatchOrderScreen(game, best, bestLevel, assist, vm.soundOn, toggleSound, items, consumeItem, prevScore, onRunOver, back)
+        else -> CatchOrderScreen(game, best, bestLevel, assist, vm.soundOn, toggleSound, items, consumeItem, prevScore, onRunOver, back, vm.catchMouth, { vm.pickCatchMouth(it) })
     }
 }
 

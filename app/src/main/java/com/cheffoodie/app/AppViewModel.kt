@@ -96,6 +96,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var soundOn by mutableStateOf(store.soundOn)
         private set
+    /** 哐哐吃吃相样式（0 原味 / 1 鼓腮 / 2 小口 / 3 圆润大嘴），按本机保存 */
+    var catchMouth by mutableStateOf(store.catchMouth)
+        private set
     var serverUrl by mutableStateOf(store.serverUrl)
         private set
     var connected by mutableStateOf(false)
@@ -1205,6 +1208,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         soundOn = !soundOn
         store.soundOn = soundOn
         if (soundOn) Sound.play(Sound.Cue.ACCEPT, force = true)
+    }
+
+    fun pickCatchMouth(style: Int) {
+        catchMouth = style.coerceIn(0, 3)
+        store.catchMouth = catchMouth
     }
 
     /** 开发模式：关掉时连带收回依赖它的实验开关，并把攒着的改动推上去 */

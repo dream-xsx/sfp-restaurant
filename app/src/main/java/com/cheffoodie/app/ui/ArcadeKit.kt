@@ -79,13 +79,13 @@ const val DAILY_NODES = 4
 val NODE_PCT = listOf(10, 30, 50, 100)
 val NODE_NAMES = listOf("水电", "温饱", "盈利", "大赚特赚")
 
-/** 单局最多计入 30 点（3%）：手气再好也顶不掉别人很多局 */
-const val RUN_REVENUE_CAP = 30
+/** 单局最多计入 20 点（2%）：手气再好也顶不掉别人很多局 */
+const val RUN_REVENUE_CAP = 20
 
 /**
- * 一局得分换算成「今日进度」：四个游戏统一到「一局约 15~25 点、发挥再好也封顶 30」的量级，
+ * 一局得分换算成「今日进度」：四个游戏统一到「一局约 12~20 点、发挥再好也封顶 20」的量级，
  * 避免某个游戏一局顶别人好几局。
- * 前期（10%）约 4-6 局一节点，30% 累计约 15 局、50% 约 25 局、100% 约 50 局，越后越慢。
+ * 前期（10% 需 100 点）约 5-8 局一节点，30% 累计约 15 局、50% 约 25 局、100% 约 50 局，越后越慢。
  */
 fun arcadeRevenue(gameId: String, score: Int): Int {
     if (score <= 0) return 0
@@ -754,7 +754,7 @@ fun DailyRevenueCard(
         )
         Spacer(Modifier.height(6.dp))
         if (nodes < DAILY_NODES) {
-            val est = ((nextNeed + 19) / 20).coerceAtLeast(1)
+            val est = ((nextNeed + 14) / 15).coerceAtLeast(1)
             Text(
                 "下一节点「${NODE_NAMES[nextNode - 1]}」${NODE_PCT[nextNode - 1]}%：还差 $nextNeed 点（约 $est 局）",
                 fontSize = 10.5.sp,

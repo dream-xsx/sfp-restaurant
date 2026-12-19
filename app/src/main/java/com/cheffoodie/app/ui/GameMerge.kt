@@ -508,8 +508,9 @@ fun MergePotScreen(
             onToggleSound = onToggleSound,
             hud = {
                 GameChip("最高", POT_LABELS[(topLevel(board) - 1).coerceIn(0, MAX_LEVEL - 1)], accent = game.accent)
-                HudToolButton(
-                    text = "↩ 撤销 $undoLeft",
+                // 撤销改为道具：每局送 1 个（双拼铲可再 +2），用完即止
+                UndoItemChip(
+                    count = undoLeft,
                     enabled = phase == GamePhase.PLAY && undoLeft > 0 && undoBoard != null,
                     accent = game.accent
                 ) { undo() }
@@ -628,6 +629,48 @@ fun MergePotScreen(
         if (phase == GamePhase.PLAY && leftMs <= 8000) {
             UrgentFlash(active = true, modifier = Modifier.fillMaxSize())
         }
+    }
+}
+
+/** HUD 里的「撤销」道具格：和背包道具一样的图标格 + 数量角标，每局默认送 1 个 */
+@Composable
+private fun UndoItemChip(count: Int, enabled: Boolean, accent: Color, onClick: () -> Unit) {
+    val item = arcadeItem("mg_ext")
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.White.copy(alpha = if (enabled) 1f else 0.55f))
+                .border(1.2.dp, accent.copy(alpha = if (enabled) 0.5f else 0.2f), RoundedCornerShape(10.dp))
+                .clickable(enabled = enabled, onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            if (item != null && hasSprite(item.art)) {
+                Sprite(item.art, Modifier.size(24.dp), alpha = if (enabled) 1f else 0.4f)
+            } else {
+                Text("↩", fontSize = 16.sp, color = if (enabled) accent else Tokens.InkFaint)
+            }
+            Text(
+                "$count",
+                fontSize = 8.sp,
+                fontWeight = FontWeight.Black,
+                color = Color.White,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(1.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (enabled) Tokens.Tomato else Tokens.InkFaint)
+                    .padding(horizontal = 3.5.dp, vertical = 0.dp)
+            )
+        }
+        Text(
+            "撤销",
+            fontSize = 7.5.sp,
+            color = Tokens.InkSoft,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 

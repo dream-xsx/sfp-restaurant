@@ -57,6 +57,11 @@ class LocalStore(private val ctx: Context) {
         get() = prefs.getBoolean("sound", true)
         set(v) = prefs.edit().putBoolean("sound", v).apply()
 
+    /** 哐哐吃「吃相」样式：0 原味不画嘴 / 1 鼓腮 / 2 小口 / 3 圆润大嘴 */
+    var catchMouth: Int
+        get() = prefs.getInt("catch_mouth", 1).coerceIn(0, 3)
+        set(v) = prefs.edit().putInt("catch_mouth", v.coerceIn(0, 3)).apply()
+
     var serverUrl: String
         get() = prefs.getString("server", DEFAULT_SERVER) ?: DEFAULT_SERVER
         set(v) = prefs.edit().putString("server", v).apply()

@@ -10,6 +10,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,6 +48,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -108,8 +110,8 @@ private const val RAGE_STAR_NEED = 3
 private const val BOWL_MS = 6_000
 private const val FAN_MS = 6_000
 
-/** 接菜线：掉到这条线（贴近锅口）才判定接没接到，越靠下越宽容 */
-private const val CATCH_LINE = 0.875f
+/** 接菜线：掉到娃娃头顶这条线就判定接没接到（头顶碰到就算接到），越靠上越宽容 */
+private const val CATCH_LINE = 0.805f
 
 /** 普通菜品：漏接会 -1 命。黄焖土豆是加命道具，不算菜品，漏了不扣命 */
 private fun isDishKind(kind: Int): Boolean =
@@ -164,7 +166,10 @@ fun CatchOrderScreen(
     onConsumeItem: (String) -> Boolean,
     prevScoreIn: Int,
     onRunOver: (Int, Int) -> Boolean,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    /** 吃相样式：0 原味不画嘴 / 1 鼓腮 / 2 小口 / 3 圆润大嘴 */
+    mouthStyle: Int = 1,
+    onMouthStyle: (Int) -> Unit = {}
 ) {
     var phase by remember { mutableStateOf(GamePhase.INTRO) }
     var score by remember { mutableIntStateOf(0) }
@@ -465,8 +470,8 @@ fun CatchOrderScreen(
                     )
                 }
 
-                // 大碗：接东西的范围更大（人变大了）；没有大碗时也放得比较宽（接到就算）
-                val half = if (big) 0.30f else 0.175f
+                // 接物判定：娃娃头顶接到就算，横向范围给足（大碗再宽一圈）
+                val half = if (big) 0.36f else 0.26f
                 val kept = ArrayList<Drop>(items.size)
                 var plates = 0
                 var bigs = 0
@@ -481,9 +486,9 @@ fun CatchOrderScreen(
 
                 items.forEach { d ->
                     val ny = d.y + d.vy * slow * rush * dt
-                    // 接菜线压得更低（掉到娃娃嘴边的 CATCH_LINE 才结算），阈值更宽
+                    // 掉到娃娃头顶线（CATCH_LINE）就结算；横向也放宽，贴着边也算接到
                     if (ny >= CATCH_LINE && d.y < CATCH_LINE) {
-                        val got = abs(d.x - basketX) <= half || magnetMs > 0
+                        val got = abs(d.x - basketX) <= half + 0.04f || magnetMs > 0
                         if (!got) {
                             // 漏接菜品：-1 命 + 断连击（暴走期间不扣命）
                             if (isDishKind(d.kind)) {
@@ -991,7 +996,8 @@ fun CatchOrderScreen(
                         starStreak = starStreak,
                         orbit = starAura * 2f,
                         sickToken = sickToken,
-                        blushToken = blushToken
+                        blushToken = blushToken,
+                        mouthStyle = mouthStyle
                     )
                     // 接到时的炸裂光圈
                     spark?.let { sp ->
@@ -1097,12 +1103,15 @@ fun CatchOrderScreen(
                     hideTag = true,
                     startLabel = "开吃！",
                     extra = {
-                        PreItemPicker(
-                            gameId = "catch",
-                            counts = itemCounts,
-                            armed = armedPre,
-                            onArm = { armPre(it) }
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            PreItemPicker(
+                                gameId = "catch",
+                                counts = itemCounts,
+                                armed = armedPre,
+                                onArm = { armPre(it) }
+                            )
+                            MouthStylePicker(current = mouthStyle, onPick = onMouthStyle)
+                        }
                     },
                     onStart = { startRun() }
                 )
@@ -1150,6 +1159,7 @@ private fun CatcherGirl(
     orbit: Float,
     sickToken: Int,
     blushToken: Int,
+    mouthStyle: Int = 1,
     modifier: Modifier = Modifier
 ) {
     val bite = remember { Animatable(1f) }
@@ -1218,36 +1228,8 @@ private fun CatcherGirl(
                 drawCircle(grain, 2.1f * u, Offset(68f * u, 58f * u))
                 if (combo >= 6) drawCircle(grain, 2.3f * u, Offset(66f * u, 66f * u))
             }
-            // 吃到东西：嘴巴张得老大一口吞下
-            if (chomp > 0.02f) {
-                val mx = 50f
-                val my = 56f
-                val rw = (3.6f + 9.6f * chomp) * u
-                val rh = (2.4f + 8.6f * chomp) * u
-                drawOval(
-                    Color(0xFF6B231C),
-                    topLeft = Offset(mx * u - rw, my * u - rh * 0.88f),
-                    size = Size(rw * 2f, rh * 2f)
-                )
-                // 小舌头
-                drawOval(
-                    Color(0xFFF47A82),
-                    topLeft = Offset(mx * u - rw * 0.48f, my * u + rh * 0.18f),
-                    size = Size(rw * 0.96f, rh * 0.70f)
-                )
-                // 上排小牙
-                drawRect(
-                    Color(0xFFFFF8F0),
-                    topLeft = Offset(mx * u - rw * 0.58f, my * u - rh * 0.88f),
-                    size = Size(rw * 1.16f, rh * 0.30f)
-                )
-                drawOval(
-                    Color(0xFF8A2B24),
-                    topLeft = Offset(mx * u - rw, my * u - rh * 0.88f),
-                    size = Size(rw * 2f, rh * 2f),
-                    style = Stroke(width = 1.4f * u)
-                )
-            }
+            // 吃到东西的「吃相」：按玩家选的样式画（原味 / 鼓腮 / 小口 / 圆润大嘴）
+            ChompMouth(style = mouthStyle, chomp = chomp, u = u)
             // 星星环绕在娃娃身体周围转圈（集满 3 颗进暴走）
             if (starStreak > 0) {
                 val cx = 50f
@@ -1320,6 +1302,136 @@ private fun CatcherGirl(
                     .padding(horizontal = 7.dp, vertical = 1.dp)
             )
         }
+    }
+}
+
+/**
+ * 吃相嘴巴：chomp 0~1（吃到东西时从 0 弹到 1 再回落）。
+ * 0 原味不画嘴（靠挤压弹跳 + 红晕 + 「啊呜！」气泡）；1 鼓腮；2 小口；3 圆润大嘴。
+ */
+private fun DrawScope.ChompMouth(style: Int, chomp: Float, u: Float) {
+    if (chomp <= 0.02f) return
+    val k = chomp.coerceIn(0f, 1f)
+    // 贴图原嘴在 (50, 52) 附近：所有嘴型都盖在原嘴上，不会出现「两个嘴」
+    val cx = 50f * u
+    when (style) {
+        1 -> {
+            // 鼓腮：两腮像憋着饭一样鼓起来（暖肤色柔光层叠），嘴只轻轻张开
+            val r = (5.4f + 2.6f * k) * u
+            listOf(33.5f, 66.5f).forEach { gx ->
+                drawCircle(Color(0xFFFFC4B0).copy(alpha = 0.14f * k), r * 1.35f, Offset(gx * u, 51.5f * u))
+                drawCircle(Color(0xFFFFC4B0).copy(alpha = 0.30f * k), r, Offset(gx * u, 51.5f * u))
+                drawCircle(Color(0xFFFF8E86).copy(alpha = 0.26f * k), r * 0.58f, Offset(gx * u, 51.5f * u))
+            }
+            val rw = (4.0f + 2.2f * k) * u
+            val rh = (2.8f + 2.8f * k) * u
+            val cy = 52f * u
+            drawOval(Color(0xFF6B231C), topLeft = Offset(cx - rw, cy - rh), size = Size(rw * 2f, rh * 2f))
+            drawOval(Color(0xFFF58A8E), topLeft = Offset(cx - rw * 0.6f, cy + rh * 0.05f), size = Size(rw * 1.2f, rh * 0.85f))
+            drawOval(Color(0xFF7A2A24), topLeft = Offset(cx - rw, cy - rh), size = Size(rw * 2f, rh * 2f), style = Stroke(1.0f * u))
+        }
+        2 -> {
+            // 小口：原位一个小圆口，干净不夸张
+            val rw = (4.0f + 2.4f * k) * u
+            val rh = (3.0f + 3.0f * k) * u
+            val cy = 52f * u
+            drawOval(Color(0xFF6B231C), topLeft = Offset(cx - rw, cy - rh), size = Size(rw * 2f, rh * 2f))
+            drawOval(Color(0xFFF58A8E), topLeft = Offset(cx - rw * 0.58f, cy + rh * 0.08f), size = Size(rw * 1.16f, rh * 0.8f))
+            drawOval(Color(0xFF802C24), topLeft = Offset(cx - rw, cy - rh), size = Size(rw * 2f, rh * 2f), style = Stroke(1.1f * u))
+        }
+        3 -> {
+            // 圆润大嘴（重做）：尺寸克制、圆角柔边，上排两颗小圆牙 + 舌头 + 奶油描边高光
+            val rw = (4.2f + 4.2f * k) * u
+            val rh = (2.9f + 4.0f * k) * u
+            val cy = 52.5f * u
+            drawOval(Color(0xFF5E1E19), topLeft = Offset(cx - rw, cy - rh), size = Size(rw * 2f, rh * 2f))
+            // 舌头（下半）
+            drawOval(Color(0xFFF07E86), topLeft = Offset(cx - rw * 0.60f, cy + rh * 0.06f), size = Size(rw * 1.20f, rh * 0.90f))
+            drawOval(Color(0xFFFFB3B8).copy(alpha = 0.7f), topLeft = Offset(cx - rw * 0.28f, cy + rh * 0.26f), size = Size(rw * 0.56f, rh * 0.32f))
+            // 上排小圆牙
+            val toothR = (rw * 0.22f).coerceAtMost(1.5f * u)
+            drawCircle(Color(0xFFFFF6E8), toothR, Offset(cx - rw * 0.36f, cy - rh * 0.62f))
+            drawCircle(Color(0xFFFFF6E8), toothR, Offset(cx + rw * 0.36f, cy - rh * 0.62f))
+            // 奶油色外描边 + 高光点
+            drawOval(Color(0xFFFFE9D2).copy(alpha = 0.92f), topLeft = Offset(cx - rw, cy - rh), size = Size(rw * 2f, rh * 2f), style = Stroke(1.1f * u))
+            drawCircle(Color.White.copy(alpha = 0.5f), 0.8f * u, Offset(cx - rw * 0.55f, cy - rh * 0.5f))
+        }
+        else -> Unit // 0 原味：不额外画嘴
+    }
+}
+
+/** 吃相选择：开局说明页里点一下切换（吃的时候的嘴型） */
+@Composable
+private fun MouthStylePicker(current: Int, onPick: (Int) -> Unit) {
+    val opts = listOf(
+        0 to "① 原味",
+        1 to "② 鼓腮",
+        2 to "③ 小口",
+        3 to "④ 大嘴"
+    )
+    val desc = when (current) {
+        0 -> "不额外画嘴：靠挤压弹跳 + 红晕 + 「啊呜！」表达"
+        1 -> "鼓腮：两腮随咀嚼鼓起来，不挡原画"
+        2 -> "小口：嘴的位置张开一个小圆口，干净利落"
+        else -> "大嘴：重做的圆润款，两颗小牙 + 舌头 + 奶油描边"
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.72f))
+            .border(1.dp, Tokens.Line, RoundedCornerShape(12.dp))
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("吃相样式", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Tokens.InkSoft)
+            Spacer(Modifier.width(6.dp))
+            Text("点一下换成别的嘴型", fontSize = 8.5.sp, color = Tokens.InkFaint)
+        }
+        Spacer(Modifier.height(5.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            opts.forEach { (id, label) ->
+                val on = id == current
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (on) Color(0xFFFFF1E4) else Color.White)
+                        .border(if (on) 1.6.dp else 1.dp, if (on) Tokens.Tomato else Tokens.Line, RoundedCornerShape(10.dp))
+                        .clickable { onPick(id) }
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    GameArt(Modifier.size(40.dp)) { u ->
+                        drawCircle(Color(0xFFFFE2CE), radius = 44f * u, center = Offset(50f * u, 50f * u))
+                        drawCircle(Color(0xFFFFB9A6).copy(alpha = 0.5f), radius = 6f * u, center = Offset(30f * u, 56f * u))
+                        drawCircle(Color(0xFFFFB9A6).copy(alpha = 0.5f), radius = 6f * u, center = Offset(70f * u, 56f * u))
+                        drawCircle(Color(0xFF3B2A22), radius = 4.4f * u, center = Offset(38f * u, 43f * u))
+                        drawCircle(Color(0xFF3B2A22), radius = 4.4f * u, center = Offset(62f * u, 43f * u))
+                        drawCircle(Color.White, radius = 1.3f * u, center = Offset(39.4f * u, 41.4f * u))
+                        drawCircle(Color.White, radius = 1.3f * u, center = Offset(63.4f * u, 41.4f * u))
+                        if (id == 0) {
+                            // 原味：预览画原画自带的小嘴
+                            drawOval(Color(0xFF74261F), topLeft = Offset(45.2f * u, 55.6f * u), size = Size(9.6f * u, 8.2f * u))
+                            drawOval(Color(0xFFF58A8E), topLeft = Offset(47.6f * u, 60f * u), size = Size(4.8f * u, 3.2f * u))
+                        } else {
+                            ChompMouth(style = id, chomp = 0.9f, u = u)
+                        }
+                    }
+                    Spacer(Modifier.height(1.dp))
+                    Text(
+                        label,
+                        fontSize = 9.sp,
+                        fontWeight = if (on) FontWeight.Black else FontWeight.SemiBold,
+                        color = if (on) Tokens.TomatoDeep else Tokens.InkSoft,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(desc, fontSize = 8.5.sp, color = Tokens.InkSoft, lineHeight = 12.sp)
     }
 }
 
