@@ -121,6 +121,7 @@ fun ArcadeHubScreen(vm: AppViewModel) {
                             game = g,
                             best = bests[g.id] ?: 0,
                             bestLevel = levels[g.id] ?: 0,
+                            cleared = vm.isCleared(g.id),
                             modifier = Modifier.weight(1f)
                         ) { vm.push(com.cheffoodie.app.Route.Game(g.id)) }
                     }
@@ -257,6 +258,7 @@ private fun GameTile(
     game: ArcadeGame,
     best: Int,
     bestLevel: Int,
+    cleared: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -278,7 +280,24 @@ private fun GameTile(
             GameMark(game.id, 40.dp)
         }
         Spacer(Modifier.height(10.dp))
-        Text(game.name, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(game.name, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
+            if (cleared) {
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    "已通关",
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Color(0xFF8A5A00),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFFFFE27A))
+                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                )
+            }
+        }
         Spacer(Modifier.height(6.dp))
         if (best > 0) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -326,6 +345,8 @@ fun ArcadeGameScreen(vm: AppViewModel, gameId: String) {
     val toggleSound: () -> Unit = { vm.toggleSound() }
     val onRunOver: (Int, Int) -> Boolean = { s, lv -> vm.submitArcade(game.id, s, lv) }
     val back = { vm.pop() }
+    val cleared = vm.isCleared(game.id)
+    val onCleared: () -> Unit = { vm.markArcadeCleared(game.id) }
     // 失败时喊搭子：状态跟着厨房轮询走，动作直接交给 ViewModel
     val assist = AssistBridge(
         state = vm.myAssist,
@@ -334,11 +355,11 @@ fun ArcadeGameScreen(vm: AppViewModel, gameId: String) {
     )
 
     when (game.id) {
-        "merge" -> MergePotScreen(game, best, bestLevel, assist, vm.soundOn, toggleSound, items, consumeItem, prevScore, onRunOver, back)
-        "mole" -> TapGarlicScreen(game, best, bestLevel, assist, vm.soundOn, toggleSound, items, consumeItem, prevScore, onRunOver, back)
+        "merge" -> MergePotScreen(game, best, bestLevel, assist, vm.soundOn, toggleSound, items, consumeItem, prevScore, onRunOver, cleared, onCleared, back)
+        "mole" -> TapGarlicScreen(game, best, bestLevel, assist, vm.soundOn, toggleSound, items, consumeItem, prevScore, onRunOver, cleared, onCleared, back)
         "memory" -> MenuMemoryScreen(game, best, bestLevel, assist, vm.soundOn, toggleSound, items, consumeItem, prevScore, onRunOver, back)
         "zombie" -> ZombieCannonScreen(game, best, bestLevel, assist, vm.soundOn, onRunOver, back)
-        else -> CatchOrderScreen(game, best, bestLevel, assist, vm.soundOn, toggleSound, items, consumeItem, prevScore, onRunOver, back, vm.catchMouth, { vm.pickCatchMouth(it) })
+        else -> CatchOrderScreen(game, best, bestLevel, assist, vm.soundOn, toggleSound, items, consumeItem, prevScore, onRunOver, cleared, onCleared, back)
     }
 }
 

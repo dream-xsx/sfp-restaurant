@@ -113,6 +113,12 @@ private const val FAN_MS = 6_000
 /** 接菜线：掉到娃娃头顶这条线就判定接没接到（头顶碰到就算接到），越靠上越宽容 */
 private const val CATCH_LINE = 0.805f
 
+/** 哐哐吃通关线：本局最终得分到 3 万分提示通关（通关记录解锁无尽模式） */
+const val CATCH_CLEAR_SCORE = 30_000
+
+/** 吃相固定为「小口」：贴图原嘴位置张开一个小圆口，不再提供选择 */
+private const val CATCH_MOUTH_STYLE = 2
+
 /** 普通菜品：漏接会 -1 命。黄焖土豆是加命道具，不算菜品，漏了不扣命 */
 private fun isDishKind(kind: Int): Boolean =
     kind == K_DISH || kind == K_BIG || kind == K_RUSH
@@ -166,12 +172,13 @@ fun CatchOrderScreen(
     onConsumeItem: (String) -> Boolean,
     prevScoreIn: Int,
     onRunOver: (Int, Int) -> Boolean,
-    onBack: () -> Unit,
-    /** 吃相样式：0 原味不画嘴 / 1 鼓腮 / 2 小口 / 3 圆润大嘴 */
-    mouthStyle: Int = 1,
-    onMouthStyle: (Int) -> Unit = {}
+    /** 有通关记录：开局页才露出「无尽模式」开关（默认隐藏、默认关闭） */
+    cleared: Boolean = false,
+    onCleared: () -> Unit = {},
+    onBack: () -> Unit
 ) {
     var phase by remember { mutableStateOf(GamePhase.INTRO) }
+    var endless by remember { mutableStateOf(false) }
     var score by remember { mutableIntStateOf(0) }
     var caught by remember { mutableIntStateOf(0) }
     var bigCaught by remember { mutableIntStateOf(0) }
@@ -219,6 +226,9 @@ fun CatchOrderScreen(
     var armedPre by remember { mutableStateOf(setOf<String>()) }
     var runSlowMul by remember { mutableFloatStateOf(1f) }
     var runExtraLife by remember { mutableIntStateOf(0) }
+    // 本局分数加成道具（10% / 20% / 50%，同一局只备一个）与通关收尾
+    var runBonusPct by remember { mutableIntStateOf(0) }
+    var clearedRun by remember { mutableStateOf(false) }
     var magnetMs by remember { mutableIntStateOf(0) }
     // 回魂汤（高级道具）：本局命用光时自动复活并加 1 条命，只救一次
     var reviveLeft by remember { mutableIntStateOf(0) }
@@ -253,9 +263,14 @@ fun CatchOrderScreen(
         sayToken += 1
     }
 
+    /** 本局最终得分 = 原始分 + 分数加成道具 */
+    fun finalOf(raw: Int): Int = withScoreBonus(raw, runBonusPct)
+
     fun armPre(item: ArcadeItem) {
         if (item.id in armedPre) return
         if ((itemCounts[item.id] ?: 0) <= 0) return
+        // 分数加成道具同一局只能备一个（10% / 20% / 50% 不叠加）
+        if (!canArmScoreBonus(armedPre, item)) return
         // 先只在本页标记「备好」，真正开打（startRun）才扣道具：中途退出不亏
         armedPre = armedPre + item.id
     }
@@ -283,6 +298,8 @@ fun CatchOrderScreen(
         armedPre = emptySet()
         runSlowMul = if ("ct_soup" in armed) 0.85f else 1f
         runExtraLife = if ("ct_heart" in armed) 1 else 0
+        runBonusPct = scoreBonusPct(armed)
+        clearedRun = false
         reviveLeft = if ("ct_revive" in armed) 1 else 0
         magnetMs = 0
         score = 0; caught = 0; bigCaught = 0; rushCaught = 0; potatoCaught = 0
@@ -301,7 +318,7 @@ fun CatchOrderScreen(
         if (distVariant != 0) say("这局口味：${snackFlavor(distVariant)}")
     }
 
-    fun finish() {
+    fun finish(cleared: Boolean = false) {
         if (phase == GamePhase.OVER) return
         phase = GamePhase.OVER
         items = emptyList()
@@ -309,20 +326,24 @@ fun CatchOrderScreen(
         rageArt = ""
         starStreak = 0
         darkFx = null
+        clearedRun = cleared
+        if (cleared) onCleared()
         Sound.stopLoop()
         Sound.stopAmbient()
         play(Sound.Cue.COVER)
-        isNew = onRunOver(score, elapsedMs / 1000)
+        val total = finalOf(score)
+        isNew = onRunOver(total, elapsedMs / 1000)
         submitted = true
         comment = randomBossComment()
-        endTitle = bossRunTitle()
+        endTitle = if (cleared) "通关！三万分会吃娃娃诞生" else bossRunTitle()
         fullness = when {
             caught >= 18 -> "撑到走不动，但嘴还想吃"
             caught >= 8 -> "七分饱，还能再战"
             else -> "这娃娃上辈子是饿死鬼"
         }
         val list = ArrayList<String>()
-        diffHint(score, prevScore)?.let { list.add(it) }
+        diffHint(total, prevScore)?.let { list.add(it) }
+        if (cleared) list.add("已通关！开局页解锁「无尽模式」，打开后不触发通关一直吃")
         if (darkCaught > 0) {
             list.add("刚才如果没接那个黑暗料理，连击能上 ${maxCombo + darkCaught}")
         } else if (missedDishes > 0) {
@@ -335,11 +356,11 @@ fun CatchOrderScreen(
         hints = list
     }
 
-    /** 中途退出：按当前分数结算进榜，已经结算过就不重复 */
+    /** 中途退出：按当前分数（含加成）结算进榜，已经结算过就不重复 */
     fun exit() {
         Sound.stopLoop()
         Sound.stopAmbient()
-        if (!submitted && score > 0) onRunOver(score, elapsedMs / 1000)
+        if (!submitted && score > 0) onRunOver(finalOf(score), elapsedMs / 1000)
         submitted = true
         onBack()
     }
@@ -627,6 +648,10 @@ fun CatchOrderScreen(
                         finish()
                     }
                 }
+                // 通关：本局最终得分到 3 万分（无尽模式下不触发，一直吃到命尽）
+                if (phase == GamePhase.PLAY && !endless && finalOf(score) >= CATCH_CLEAR_SCORE) {
+                    finish(cleared = true)
+                }
             }
         }
     }
@@ -668,14 +693,15 @@ fun CatchOrderScreen(
                     }
                 }
             },
-            fail = phase == GamePhase.OVER,
+            // 通关收尾不走灰色「翻车」回味层，直接弹通关结算
+            fail = phase == GamePhase.OVER && !clearedRun,
             overlay = when (phase) {
                 GamePhase.OVER -> {
                     {
                         RunOverCard(
                             game = game,
                             title = endTitle,
-                            score = score,
+                            score = finalOf(score),
                             level = elapsedMs / 1000,
                             bestScore = best,
                             bestLevel = bestLevel,
@@ -684,9 +710,12 @@ fun CatchOrderScreen(
                                 (if (potatoCaught > 0) "，黄焖土豆 $potatoCaught 个" else "") +
                                 "，最长连击 $maxCombo" +
                                 (if (rageCount > 0) "，暴走 $rageCount 次" else "") + "。" +
-                                " 本局口味：${snackFlavor(distVariant)}。",
+                                " 本局口味：${snackFlavor(distVariant)}。" +
+                                (if (clearedRun) " 达成通关目标！" else ""),
                             comment = comment,
                             hints = hints,
+                            bonusPct = runBonusPct,
+                            bonus = finalOf(score) - score,
                             retryLabel = "再喂一轮",
                             extraLabel = "换个零食（${snackFlavor((distVariant + 1) % 3)}）",
                             onExtra = {
@@ -996,8 +1025,7 @@ fun CatchOrderScreen(
                         starStreak = starStreak,
                         orbit = starAura * 2f,
                         sickToken = sickToken,
-                        blushToken = blushToken,
-                        mouthStyle = mouthStyle
+                        blushToken = blushToken
                     )
                     // 接到时的炸裂光圈
                     spark?.let { sp ->
@@ -1110,7 +1138,12 @@ fun CatchOrderScreen(
                                 armed = armedPre,
                                 onArm = { armPre(it) }
                             )
-                            MouthStylePicker(current = mouthStyle, onPick = onMouthStyle)
+                            EndlessToggle(
+                                unlocked = cleared,
+                                endless = endless,
+                                onChange = { endless = it },
+                                accent = game.accent
+                            )
                         }
                     },
                     onStart = { startRun() }
@@ -1159,7 +1192,6 @@ private fun CatcherGirl(
     orbit: Float,
     sickToken: Int,
     blushToken: Int,
-    mouthStyle: Int = 1,
     modifier: Modifier = Modifier
 ) {
     val bite = remember { Animatable(1f) }
@@ -1228,8 +1260,8 @@ private fun CatcherGirl(
                 drawCircle(grain, 2.1f * u, Offset(68f * u, 58f * u))
                 if (combo >= 6) drawCircle(grain, 2.3f * u, Offset(66f * u, 66f * u))
             }
-            // 吃到东西的「吃相」：按玩家选的样式画（原味 / 鼓腮 / 小口 / 圆润大嘴）
-            ChompMouth(style = mouthStyle, chomp = chomp, u = u)
+            // 吃到东西的「吃相」：固定小口（贴图原嘴位置张开一个小圆口，不再提供样式选择）
+            ChompMouth(style = CATCH_MOUTH_STYLE, chomp = chomp, u = u)
             // 星星环绕在娃娃身体周围转圈（集满 3 颗进暴走）
             if (starStreak > 0) {
                 val cx = 50f
@@ -1357,81 +1389,6 @@ private fun DrawScope.ChompMouth(style: Int, chomp: Float, u: Float) {
             drawCircle(Color.White.copy(alpha = 0.5f), 0.8f * u, Offset(cx - rw * 0.55f, cy - rh * 0.5f))
         }
         else -> Unit // 0 原味：不额外画嘴
-    }
-}
-
-/** 吃相选择：开局说明页里点一下切换（吃的时候的嘴型） */
-@Composable
-private fun MouthStylePicker(current: Int, onPick: (Int) -> Unit) {
-    val opts = listOf(
-        0 to "① 原味",
-        1 to "② 鼓腮",
-        2 to "③ 小口",
-        3 to "④ 大嘴"
-    )
-    val desc = when (current) {
-        0 -> "不额外画嘴：靠挤压弹跳 + 红晕 + 「啊呜！」表达"
-        1 -> "鼓腮：两腮随咀嚼鼓起来，不挡原画"
-        2 -> "小口：嘴的位置张开一个小圆口，干净利落"
-        else -> "大嘴：重做的圆润款，两颗小牙 + 舌头 + 奶油描边"
-    }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.72f))
-            .border(1.dp, Tokens.Line, RoundedCornerShape(12.dp))
-            .padding(horizontal = 8.dp, vertical = 6.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("吃相样式", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Tokens.InkSoft)
-            Spacer(Modifier.width(6.dp))
-            Text("点一下换成别的嘴型", fontSize = 8.5.sp, color = Tokens.InkFaint)
-        }
-        Spacer(Modifier.height(5.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            opts.forEach { (id, label) ->
-                val on = id == current
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (on) Color(0xFFFFF1E4) else Color.White)
-                        .border(if (on) 1.6.dp else 1.dp, if (on) Tokens.Tomato else Tokens.Line, RoundedCornerShape(10.dp))
-                        .clickable { onPick(id) }
-                        .padding(vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    GameArt(Modifier.size(40.dp)) { u ->
-                        drawCircle(Color(0xFFFFE2CE), radius = 44f * u, center = Offset(50f * u, 50f * u))
-                        drawCircle(Color(0xFFFFB9A6).copy(alpha = 0.5f), radius = 6f * u, center = Offset(30f * u, 56f * u))
-                        drawCircle(Color(0xFFFFB9A6).copy(alpha = 0.5f), radius = 6f * u, center = Offset(70f * u, 56f * u))
-                        drawCircle(Color(0xFF3B2A22), radius = 4.4f * u, center = Offset(38f * u, 43f * u))
-                        drawCircle(Color(0xFF3B2A22), radius = 4.4f * u, center = Offset(62f * u, 43f * u))
-                        drawCircle(Color.White, radius = 1.3f * u, center = Offset(39.4f * u, 41.4f * u))
-                        drawCircle(Color.White, radius = 1.3f * u, center = Offset(63.4f * u, 41.4f * u))
-                        if (id == 0) {
-                            // 原味：预览画原画自带的小嘴
-                            drawOval(Color(0xFF74261F), topLeft = Offset(45.2f * u, 55.6f * u), size = Size(9.6f * u, 8.2f * u))
-                            drawOval(Color(0xFFF58A8E), topLeft = Offset(47.6f * u, 60f * u), size = Size(4.8f * u, 3.2f * u))
-                        } else {
-                            ChompMouth(style = id, chomp = 0.9f, u = u)
-                        }
-                    }
-                    Spacer(Modifier.height(1.dp))
-                    Text(
-                        label,
-                        fontSize = 9.sp,
-                        fontWeight = if (on) FontWeight.Black else FontWeight.SemiBold,
-                        color = if (on) Tokens.TomatoDeep else Tokens.InkSoft,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(desc, fontSize = 8.5.sp, color = Tokens.InkSoft, lineHeight = 12.sp)
     }
 }
 

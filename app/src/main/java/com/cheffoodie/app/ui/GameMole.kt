@@ -75,27 +75,36 @@ private data class Hole(val kind: Int, val token: Int)
 
 enum class GamePhase { INTRO, PLAY, CLEAR, OVER }
 
-/** 每关基础时长与过关分（老板奖励的加时另算） */
+/** 拍蒜通关线：本局最终得分到 1 万分提示通关（通关记录解锁无尽模式） */
+const val MOLE_CLEAR_SCORE = 10_000
+
+/** 难度封顶关：第 10 关起出怪节奏、目标分与停留时间都不再变难（只涨关卡号） */
+private const val MOLE_MAX_LV = 10
+
+/** 除假动作外，所有目标的最小停留时间 0.8 秒（第 10 关所有目标都压到这个下限） */
+private const val MOLE_MIN_STAY_MS = 800L
+
+/** 每关基础时长与过关分（第 10 关后封顶不再变难） */
 private fun moleConfig(level: Int): Pair<Int, Int> {
-    val t = tuneOf(level)
+    val t = tuneOf(level.coerceIn(1, MOLE_MAX_LV))
     val ms = (38_000 * t.margin).toInt().coerceAtLeast(26_000)
     val goal = 100 + t.tier * 60
     return ms to goal
 }
 
 /**
- * 拍蒜的节奏曲线：前 6 关照旧；6 关之后改用对数增长 —— 每过一关只快一点点，越往后加得越少。
- * 12 关的出怪间隔从原来的 ~242ms 放慢到 ~307ms，20 关以后仍只缓慢增长，不会越玩越慌。
+ * 拍蒜的节奏曲线：前 6 关照旧；6 关之后对数缓增，越往后加得越少。
+ * 第 10 关起封顶（speed≈1.352 / density≈1.315），再往后只涨关卡号不加难度。
  */
 private fun molePace(level: Int): Pair<Float, Float> {
-    val lv = level.coerceAtLeast(1)
+    val lv = level.coerceIn(1, MOLE_MAX_LV)
     if (lv <= 6) {
         val t = tuneOf(lv)
         return t.speed to t.density
     }
     val over = (lv - 6).toFloat()
-    val speed = 1.15f + 0.40f * kotlin.math.ln(1f + over * 0.10f)
-    val density = 1.18f + 0.34f * kotlin.math.ln(1f + over * 0.08f)
+    val speed = 1.15f + 0.60f * kotlin.math.ln(1f + over * 0.10f)
+    val density = 1.18f + 0.40f * kotlin.math.ln(1f + over * 0.10f)
     return speed to density
 }
 
@@ -128,9 +137,13 @@ fun TapGarlicScreen(
     onConsumeItem: (String) -> Boolean,
     prevScoreIn: Int,
     onRunOver: (Int, Int) -> Boolean,
+    /** 有通关记录：开局页才露出「无尽模式」开关（默认隐藏、默认关闭） */
+    cleared: Boolean = false,
+    onCleared: () -> Unit = {},
     onBack: () -> Unit
 ) {
     var phase by remember { mutableStateOf(GamePhase.INTRO) }
+    var endless by remember { mutableStateOf(false) }
     var level by remember { mutableIntStateOf(1) }
     var score by remember { mutableIntStateOf(0) }
     var levelScore by remember { mutableIntStateOf(0) }
@@ -173,6 +186,9 @@ fun TapGarlicScreen(
     // 道具：开局前（铜铃 +4s / 金蒜种子必出金蒜）+ 局内（桃木拍清辣椒 / 酸梅汤冻结 4s）
     var armedPre by remember { mutableStateOf(setOf<String>()) }
     var runBonusMs by remember { mutableIntStateOf(0) }
+    // 本局分数加成道具（10% / 20% / 50%，同一局只备一个）与是否通关收尾
+    var runBonusPct by remember { mutableIntStateOf(0) }
+    var clearedRun by remember { mutableStateOf(false) }
     var seedKingPending by remember { mutableStateOf(false) }
     var freezeMs by remember { mutableIntStateOf(0) }
     // 长香（高级道具）：本局时间到了自动再续 5 秒，只救一次
@@ -190,6 +206,9 @@ fun TapGarlicScreen(
     /** 本关实际时长 = 基础时长 + 铜铃道具（本局每关多 4 秒） */
     fun totalMs(lv: Int): Int = moleConfig(lv).first + runBonusMs
 
+    /** 本局最终得分：原始分 + 分数加成道具 */
+    fun finalOf(raw: Int): Int = withScoreBonus(raw, runBonusPct)
+
     fun dollTalk(text: String) {
         dollSay = text
         dollSayToken += 1
@@ -198,6 +217,8 @@ fun TapGarlicScreen(
     fun armPre(item: ArcadeItem) {
         if (item.id in armedPre) return
         if ((itemCounts[item.id] ?: 0) <= 0) return
+        // 分数加成道具同一局只能备一个（10% / 20% / 50% 不叠加）
+        if (!canArmScoreBonus(armedPre, item)) return
         // 先只在本页标记「备好」，真正开打（startRun）才扣道具：中途退出不亏
         armedPre = armedPre + item.id
     }
@@ -270,6 +291,8 @@ fun TapGarlicScreen(
         val armed = armedPre.filter { onConsumeItem(it) }.toSet()
         armedPre = emptySet()
         runBonusMs = if ("ga_bell" in armed) 4_000 else 0
+        runBonusPct = scoreBonusPct(armed)
+        clearedRun = false
         seedKingPending = "ga_lucky" in armed
         rescueLeft = if ("ga_incense" in armed) 1 else 0
         freezeMs = 0
@@ -316,27 +339,33 @@ fun TapGarlicScreen(
         phase = GamePhase.PLAY
     }
 
-    fun finish() {
+    fun finish(cleared: Boolean = false) {
         if (phase == GamePhase.OVER) return
         phase = GamePhase.OVER
         holes = List(9) { Hole(0, 0) }
+        clearedRun = cleared
+        if (cleared) onCleared()
         Sound.play(Sound.Cue.COVER, force = soundOn)
-        isNew = onRunOver(score, level)
+        val total = finalOf(score)
+        isNew = onRunOver(total, level)
         submitted = true
         comment = randomBossComment()
+        endTitle = if (cleared) "通关！一万分蒜王就是你" else bossRunTitle()
         val goal = moleConfig(level).second
         val list = ArrayList<String>()
-        diffHint(score, prevScore)?.let { list.add(it) }
-        if (levelScore in 1 until goal) {
+        diffHint(total, prevScore)?.let { list.add(it) }
+        if (cleared) {
+            list.add("已通关！开局页解锁「无尽模式」，打开后不触发通关一直刷")
+        } else if (levelScore in 1 until goal) {
             list.add("第 $level 关差 ${goal - levelScore} 分就过了，再来一把")
         }
         if (maxCombo >= 5) list.add("最长连击 x$maxCombo，手速还能更快")
         hints = list
     }
 
-    /** 中途退出：按当前分数结算进榜 */
+    /** 中途退出：按当前分数（含加成）结算进榜 */
     fun exit() {
-        if (!submitted && score > 0) onRunOver(score, level)
+        if (!submitted && score > 0) onRunOver(finalOf(score), level)
         submitted = true
         onBack()
     }
@@ -384,6 +413,10 @@ fun TapGarlicScreen(
             if (freezeMs > 0) freezeMs = (freezeMs - 100).coerceAtLeast(0)
             else leftMs = (leftMs - 100).coerceAtLeast(0)
             if (leftMs <= 0) {
+                if (!endless && finalOf(score) >= MOLE_CLEAR_SCORE) {
+                    finish(cleared = true)
+                    break
+                }
                 if (levelScore >= moleConfig(level).second) {
                     passLevel()
                     break
@@ -409,8 +442,8 @@ fun TapGarlicScreen(
         val t = tuneOf(level)
         val (paceSpeed, paceDensity) = molePace(level)
         while (phase == GamePhase.PLAY) {
-            // 停留时间整体放宽 30%（原 830ms 基准太短，刚冒头就缩回去了）
-            val stayBase = (830f / paceSpeed * 1.3f).toLong().coerceAtLeast(390L)
+            // 停留时间整体放宽 30%；第 10 关 paceSpeed≈1.352 时正好压到 0.8 秒下限
+            val stayBase = (830f / paceSpeed * 1.3f).toLong().coerceAtLeast(MOLE_MIN_STAY_MS)
             val gap = (540f / (paceSpeed * paceDensity)).toLong().coerceAtLeast(180L)
             // 10 连后：所有蒜头提前 0.1 秒冒头（给「预判」的爽感，而不是一味加快速度）
             val lead = if (combo >= 10) 100L else 0L
@@ -427,15 +460,17 @@ fun TapGarlicScreen(
                 if (kind == H_CLOCK) clockCount += 1
                 val token = holes[i].token + 1
                 holes = holes.toMutableList().also { it[i] = Hole(kind, token) }
-                // 各目标停留时间：辣椒比普通蒜长 20%（好躲），独头蒜只露一小下
-                val stay = when (kind) {
-                    H_PEPPER -> (stayBase * 1.2f).toLong()
-                    H_SOLO -> (stayBase * 0.62f).toLong()
-                    H_KING -> (stayBase * 0.85f).toLong()
-                    H_CLOCK -> (stayBase * 0.9f).toLong()
-                    H_PEEK -> (stayBase * 0.45f).toLong()
-                    else -> stayBase
+                // 各目标停留时间：除假动作外最小 0.8 秒；辣椒比普通蒜长 25%（好躲），
+                // 独头 / 金蒜 / 闹钟也整体略微延长，第 10 关全部压到最低 0.8 秒
+                val stayRaw = when (kind) {
+                    H_PEPPER -> stayBase * 1.25f
+                    H_SOLO -> stayBase * 0.80f
+                    H_KING -> stayBase * 0.95f
+                    H_CLOCK -> stayBase * 1.0f
+                    H_PEEK -> stayBase * 0.45f
+                    else -> stayBase.toFloat()
                 }
+                val stay = if (kind == H_PEEK) stayRaw.toLong() else stayRaw.toLong().coerceAtLeast(MOLE_MIN_STAY_MS)
                 launch {
                     delay(stay)
                     if (holes[i].token == token) {
@@ -560,6 +595,11 @@ fun TapGarlicScreen(
             }
         }
         if (combo > maxCombo) maxCombo = combo
+        // 通关：本局最终得分到 1 万分（无尽模式下不触发，一直拍到时间用尽）
+        if (!endless && finalOf(score) >= MOLE_CLEAR_SCORE) {
+            finish(cleared = true)
+            return
+        }
         if (levelScore >= moleConfig(level).second) passLevel()
     }
 
@@ -605,7 +645,8 @@ fun TapGarlicScreen(
                     fontSize = 30
                 )
             },
-            fail = phase == GamePhase.OVER,
+            // 通关收尾不走灰色「翻车」回味层，直接弹通关结算
+            fail = phase == GamePhase.OVER && !clearedRun,
             overlay = when (phase) {
                 GamePhase.CLEAR -> {
                     {
@@ -619,7 +660,7 @@ fun TapGarlicScreen(
                         RunOverCard(
                             game = game,
                             title = endTitle,
-                            score = score,
+                            score = finalOf(score),
                             level = level,
                             bestScore = best,
                             bestLevel = bestLevel,
@@ -630,9 +671,12 @@ fun TapGarlicScreen(
                                 (if (kingHit > 0) "、$kingHit 颗蒜你狠" else "") +
                                 (if (clockHit > 0) "、$clockHit 个闹钟" else "") +
                                 (if (pepperHit > 0) "，误拍 $pepperHit 次辣椒" else "") +
-                                "，最长连击 $maxCombo。",
+                                "，最长连击 $maxCombo。" +
+                                (if (clearedRun) " 达成通关目标！" else ""),
                             comment = comment,
                             hints = hints,
+                            bonusPct = runBonusPct,
+                            bonus = finalOf(score) - score,
                             assist = if (assistUsed) null else assist,
                             onRetry = {
                                 Sound.play(Sound.Cue.NEXT, force = soundOn)
@@ -685,12 +729,20 @@ fun TapGarlicScreen(
                     title = "拍它！",
                     startLabel = "抡起小手",
                     extra = {
-                        PreItemPicker(
-                            gameId = "mole",
-                            counts = itemCounts,
-                            armed = armedPre,
-                            onArm = { armPre(it) }
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            PreItemPicker(
+                                gameId = "mole",
+                                counts = itemCounts,
+                                armed = armedPre,
+                                onArm = { armPre(it) }
+                            )
+                            EndlessToggle(
+                                unlocked = cleared,
+                                endless = endless,
+                                onChange = { endless = it },
+                                accent = game.accent
+                            )
+                        }
                     },
                     onStart = { startRun() }
                 )

@@ -207,6 +207,24 @@ class LocalStore(private val ctx: Context) {
     }
 
     /**
+     * 各游戏的「通关记录」：{游戏 id: 首次通关时间}。
+     * 有通关记录的游戏才会在开局说明页露出「无尽模式」开关（默认隐藏）。
+     */
+    fun loadArcadeCleared(): Set<String> = runCatching {
+        val raw = prefs.getString("arcade_cleared", null)
+        if (raw.isNullOrBlank()) emptySet() else {
+            val o = JSONObject(raw)
+            o.keys().asSequence().toSet()
+        }
+    }.getOrDefault(emptySet())
+
+    fun saveArcadeCleared(cleared: Set<String>) {
+        val o = JSONObject()
+        cleared.forEach { k -> o.put(k, System.currentTimeMillis()) }
+        prefs.edit().putString("arcade_cleared", o.toString()).apply()
+    }
+
+    /**
      * 接单从「闯关」改成单关无尽之后，那款游戏的「关卡」一栏存的是坚持秒数。
      * 老记录里还是第几关，直接显示会变成「最长 0:07」这种鬼东西 —— 升上来清一次。
      */

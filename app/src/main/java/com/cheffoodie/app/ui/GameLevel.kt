@@ -268,6 +268,9 @@ fun RunOverCard(
     comment: String = "",
     /** 从本局数据真实算出来的「差一点」提示 */
     hints: List<String> = emptyList(),
+    /** 本局用了分数加成道具：百分比与结算额外加上的分数（score 已是加完后的总分） */
+    bonusPct: Int = 0,
+    bonus: Int = 0,
     retryLabel: String = "再来一局",
     exitLabel: String = "先撤了",
     /** 第二个再来按钮（哐哐吃：换个零食） */
@@ -307,6 +310,19 @@ fun RunOverCard(
             )
             Spacer(Modifier.width(5.dp))
             Text("分", fontSize = 13.sp, color = Tokens.InkFaint, modifier = Modifier.padding(bottom = 9.dp))
+        }
+        if (bonus > 0) {
+            Spacer(Modifier.height(3.dp))
+            Text(
+                "含道具加成 +$bonusPct%：额外 +$bonus 分",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF9A5B12),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFFFFE9C2))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            )
         }
         if (comment.isNotBlank()) {
             Spacer(Modifier.height(4.dp))

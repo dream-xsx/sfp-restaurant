@@ -40,11 +40,13 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -82,13 +84,17 @@ private val RARE_WORDS = mapOf(
     5 to "螃蟹！", 6 to "鲍鱼", 7 to "海参", 8 to "和牛！", 9 to "大龙虾！"
 )
 
-/** 一步的结果：新棋盘、得分、本步新合成的最高等级、合成次数、每个新合成格子的下标与等级 */
+/**
+ * 一步的结果：新棋盘、得分、本步新合成的最高等级、合成次数、每个新合成格子的下标与等级、
+ * 以及本步合出的「大龙虾」只数（大龙虾不留在盘面，移去右上角展示）
+ */
 private data class SlideResult(
     val board: IntArray,
     val gain: Int,
     val topMade: Int,
     val merges: Int,
-    val merged: List<Pair<Int, Int>> = emptyList()
+    val merged: List<Pair<Int, Int>> = emptyList(),
+    val lobsters: Int = 0
 )
 
 /** 一行挤完后的结果；mergedAt 记录这一行里哪些输出位置是新合出来的（位置 → 等级） */
@@ -97,7 +103,8 @@ private data class LineResult(
     val gain: Int,
     val bestMade: Int,
     val merges: Int,
-    val mergedAt: List<Pair<Int, Int>> = emptyList()
+    val mergedAt: List<Pair<Int, Int>> = emptyList(),
+    val lobsters: Int = 0
 )
 
 private fun mergeLine(vals: List<Int>): LineResult {
@@ -107,16 +114,25 @@ private fun mergeLine(vals: List<Int>): LineResult {
     var gain = 0
     var bestMade = 0
     var merges = 0
+    var lobsters = 0
     var i = 0
     while (i < nums.size) {
         if (i + 1 < nums.size && nums[i] == nums[i + 1] && nums[i] < MAX_LEVEL) {
             val nv = nums[i] + 1
-            mergedAt.add(out.size to nv)
-            out.add(nv)
-            gain += (1 shl nv)
-            if (nv == MAX_LEVEL) gain += LOBSTER_BONUS
-            bestMade = max(bestMade, nv)
-            merges += 1
+            if (nv == MAX_LEVEL) {
+                // 合出大龙虾：胜利！大龙虾从盘面移走（不占格），改到右上角展示，还能继续合；
+                // 额外 +200 分，另外正常计 (1 shl 9) 的合成分
+                gain += (1 shl nv) + LOBSTER_BONUS
+                bestMade = max(bestMade, nv)
+                merges += 1
+                lobsters += 1
+            } else {
+                mergedAt.add(out.size to nv)
+                out.add(nv)
+                gain += (1 shl nv)
+                bestMade = max(bestMade, nv)
+                merges += 1
+            }
             i += 2
         } else {
             out.add(nums[i])
@@ -124,7 +140,7 @@ private fun mergeLine(vals: List<Int>): LineResult {
         }
     }
     while (out.size < 4) out.add(0)
-    return LineResult(out, gain, bestMade, merges, mergedAt)
+    return LineResult(out, gain, bestMade, merges, mergedAt, lobsters)
 }
 
 /** dir: 0 左 1 右 2 上 3 下 */
@@ -133,6 +149,7 @@ private fun slide(board: IntArray, dir: Int): SlideResult {
     var gain = 0
     var topMade = 0
     var merges = 0
+    var lobsters = 0
     val merged = ArrayList<Pair<Int, Int>>()
     fun idxOf(line: Int, pos: Int): Int = when (dir) {
         0 -> line * 4 + pos
@@ -153,10 +170,11 @@ private fun slide(board: IntArray, dir: Int): SlideResult {
         gain += r.gain
         topMade = max(topMade, r.bestMade)
         merges += r.merges
+        lobsters += r.lobsters
         for (j in 0..3) nb[idxOf(i, j)] = r.cells[j]
         r.mergedAt.forEach { (pos, level) -> merged.add(idxOf(i, pos) to level) }
     }
-    return SlideResult(nb, gain, topMade, merges, merged)
+    return SlideResult(nb, gain, topMade, merges, merged, lobsters)
 }
 
 private fun spawn(board: IntArray): Int {
@@ -194,9 +212,19 @@ fun MergePotScreen(
     onConsumeItem: (String) -> Boolean,
     prevScoreIn: Int,
     onRunOver: (Int, Int) -> Boolean,
+    /** 有通关记录：开局页才露出「无尽模式」开关（默认隐藏、默认关闭） */
+    cleared: Boolean = false,
+    onCleared: () -> Unit = {},
     onBack: () -> Unit
 ) {
     var board by remember { mutableStateOf(IntArray(16)) }
+    var endless by remember { mutableStateOf(false) }
+    // 右上角展示的「大龙虾」奖杯数（合出的大龙虾不留在盘面，留在这里）
+    var trophies by remember { mutableIntStateOf(0) }
+    var victoryToken by remember { mutableIntStateOf(0) }
+    var showVictory by remember { mutableStateOf(false) }
+    // 本局分数加成道具（10% / 20% / 50%，同一局只备一个）
+    var runBonusPct by remember { mutableIntStateOf(0) }
     var score by remember { mutableIntStateOf(0) }
     var phase by remember { mutableStateOf(GamePhase.INTRO) }
     var isNew by remember { mutableStateOf(false) }
@@ -240,9 +268,14 @@ fun MergePotScreen(
         board = b
     }
 
+    /** 本局最终得分 = 原始分 + 分数加成道具 */
+    fun finalOf(raw: Int): Int = withScoreBonus(raw, runBonusPct)
+
     fun armPre(item: ArcadeItem) {
         if (item.id in armedPre) return
         if ((itemCounts[item.id] ?: 0) <= 0) return
+        // 分数加成道具同一局只能备一个（10% / 20% / 50% 不叠加）
+        if (!canArmScoreBonus(armedPre, item)) return
         // 先只在本页标记「备好」，真正开打（startRun）才扣道具：中途退出不亏
         armedPre = armedPre + item.id
     }
@@ -262,6 +295,9 @@ fun MergePotScreen(
         undoBoard = null
         eraseMode = false
         mergeCount = 0
+        trophies = 0
+        showVictory = false
+        runBonusPct = scoreBonusPct(armed)
         timePopText = ""
         if (assist.state == "ok") assist.consume()
         boardSetup()
@@ -284,17 +320,19 @@ fun MergePotScreen(
         eraseMode = false
         Sound.stopAmbient()
         Sound.play(Sound.Cue.COVER, force = soundOn)
-        isNew = onRunOver(score, 1)
+        val total = finalOf(score)
+        isNew = onRunOver(total, 1)
         submitted = true
         comment = randomBossComment()
         endTitle = if (stuckBoard) "老板：盘子满了，先给你换个锅？" else bossRunTitle()
         val top = topLevel(board)
         val list = ArrayList<String>()
-        diffHint(score, prevScore)?.let { list.add(it) }
-        if (top < MAX_LEVEL) {
+        diffHint(total, prevScore)?.let { list.add(it) }
+        if (trophies > 0) {
+            list.add("合出大龙虾 ×$trophies！每只 +$LOBSTER_BONUS 分，已移到右上角展示")
+            if (!endless) list.add("通关后解锁「无尽模式」：开局页打开就不限时，只到盘子卡死才收摊")
+        } else if (top < MAX_LEVEL) {
             list.add("最高叠到「${POT_LABELS[(top - 1).coerceIn(0, MAX_LEVEL - 1)]}」——离大龙虾还差 ${MAX_LEVEL - top} 级")
-        } else {
-            list.add("合出大龙虾！再合一只还能多拿 $LOBSTER_BONUS 分")
         }
         if (mergeCount > 0) list.add("这一局一共合了 $mergeCount 次，越合越顺手")
         hints = list
@@ -303,7 +341,7 @@ fun MergePotScreen(
     /** 中途退出：按当前分数结算进榜 */
     fun exit() {
         Sound.stopAmbient()
-        if (!submitted && score > 0) onRunOver(score, 1)
+        if (!submitted && score > 0) onRunOver(finalOf(score), 1)
         submitted = true
         onBack()
     }
@@ -355,10 +393,16 @@ fun MergePotScreen(
         board = nb
         // 一步里合多次给连锁分，鼓励「一排全清」而不是慢慢凑
         val comboGain = if (r.merges >= 2) (r.merges - 1) * 4 else 0
-        val gotLobster = r.merged.any { it.second == MAX_LEVEL }
+        val gotLobster = r.lobsters > 0
         if (r.gain > 0 || comboGain > 0) {
             score += r.gain + comboGain
             if (r.merges >= 2) chainPop = r.merges
+        }
+        if (gotLobster) {
+            // 胜利：大龙虾已从盘面移走，右上角奖杯 +N，记下通关记录（解锁无尽模式），接着合还能拿分
+            trophies += r.lobsters
+            victoryToken += 1
+            onCleared()
         }
         if (r.merged.isNotEmpty()) {
             mergeCount += r.merged.size
@@ -376,16 +420,19 @@ fun MergePotScreen(
             // 普通移动：木勺轻碰锅沿「哆」
             Sound.play(Sound.Cue.WOOD, force = soundOn)
         }
-        // 只有这一步真的新合出稀有食材才庆祝
-        if (r.topMade >= 5) {
+        // 只有这一步真的新合出稀有食材才庆祝；合出大龙虾改放「胜利！」横幅，不再叠旧的「大龙虾！」烟花字
+        if (r.topMade >= 5 && !gotLobster) {
             burstLevel = r.topMade
-            burstBonus = if (gotLobster) LOBSTER_BONUS else 0
+            burstBonus = 0
             burstToken += 1
-            if (gotLobster) Sound.play(Sound.Cue.GOLD, force = soundOn)
             when {
-                r.topMade >= MAX_LEVEL -> haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                r.topMade >= 8 -> haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 r.topMade >= 7 -> haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
+        }
+        if (gotLobster) {
+            Sound.play(Sound.Cue.GOLD, force = soundOn)
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         }
         if (stuck(nb)) {
             finish(stuckBoard = true)
@@ -472,6 +519,13 @@ fun MergePotScreen(
             chainPop = 0
         }
     }
+    LaunchedEffect(victoryToken) {
+        if (victoryToken > 0) {
+            showVictory = true
+            delay(1700)
+            showVictory = false
+        }
+    }
     LaunchedEffect(timePop) {
         if (timePop > 0) {
             delay(750)
@@ -488,7 +542,7 @@ fun MergePotScreen(
                 if (last == 0L) last = now
                 val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.05f)
                 last = now
-                if (phase == GamePhase.PLAY) {
+                if (phase == GamePhase.PLAY && !endless) {
                     leftMs = (leftMs - (dt * 1000f).toInt()).coerceAtLeast(0)
                     if (leftMs <= 0) finish()
                 }
@@ -535,14 +589,17 @@ fun MergePotScreen(
                         RunOverCard(
                             game = game,
                             title = endTitle,
-                            score = score,
+                            score = finalOf(score),
                             level = 1,
                             bestScore = best,
                             bestLevel = bestLevel,
                             isNew = isNew,
-                            note = "最高叠到「${POT_LABELS[(topLevel(board) - 1).coerceIn(0, MAX_LEVEL - 1)]}」，合成 $mergeCount 次。",
+                            note = (if (trophies > 0) "合出大龙虾 ×$trophies，搬到右上角摆着了；" else "") +
+                                "最高叠到「${POT_LABELS[(topLevel(board) - 1).coerceIn(0, MAX_LEVEL - 1)]}」，合成 $mergeCount 次。",
                             comment = comment,
                             hints = hints,
+                            bonusPct = runBonusPct,
+                            bonus = finalOf(score) - score,
                             assist = if (assistUsed) null else assist,
                             onRetry = {
                                 Sound.play(Sound.Cue.NEXT, force = soundOn)
@@ -561,20 +618,33 @@ fun MergePotScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    NoodleTimerBar(leftMs = leftMs, totalMs = runTotalMs, accent = game.accent, modifier = Modifier.weight(1f))
-                    Text(
-                        "${(leftMs + 999) / 1000}s",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Black,
-                        color = if (leftMs <= 8000) Tokens.Red else Tokens.Ink
-                    )
-                    if (timePopText.isNotEmpty()) {
+                    if (endless) {
                         Text(
-                            timePopText,
-                            fontSize = 15.sp,
+                            "♾️ 无尽模式 · 不限时，合到盘子卡住才收摊",
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Black,
-                            color = Tokens.Green
+                            color = game.accent,
+                            modifier = Modifier.weight(1f)
                         )
+                        if (trophies > 0) TrophyPill(trophies)
+                    } else {
+                        NoodleTimerBar(leftMs = leftMs, totalMs = runTotalMs, accent = game.accent, modifier = Modifier.weight(1f))
+                        Text(
+                            "${(leftMs + 999) / 1000}s",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Black,
+                            color = if (leftMs <= 8000) Tokens.Red else Tokens.Ink
+                        )
+                        if (timePopText.isNotEmpty()) {
+                            Text(
+                                timePopText,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Black,
+                                color = Tokens.Green
+                            )
+                        }
+                        // 合出的大龙虾：不留在盘面，摆在屏幕右上角（奖杯数 ×N）
+                        if (trophies > 0) TrophyPill(trophies)
                     }
                 }
             }
@@ -590,6 +660,9 @@ fun MergePotScreen(
                         onPick = { eraseAt(it) }
                     )
                     if (burstLevel > 0) MergeBurst(level = burstLevel, token = burstToken, accent = game.accent, bonus = burstBonus)
+                    if (showVictory) {
+                        VictoryRibbon(token = victoryToken, modifier = Modifier.align(Alignment.Center))
+                    }
                     if (eraseMode && phase == GamePhase.PLAY) {
                         Text(
                             "🍲 如意漏勺：点一块食材捞走",
@@ -614,12 +687,20 @@ fun MergePotScreen(
                     title = "凑条大龙虾？",
                     startLabel = "开合！",
                     extra = {
-                        PreItemPicker(
-                            gameId = "merge",
-                            counts = itemCounts,
-                            armed = armedPre,
-                            onArm = { armPre(it) }
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            PreItemPicker(
+                                gameId = "merge",
+                                counts = itemCounts,
+                                armed = armedPre,
+                                onArm = { armPre(it) }
+                            )
+                            EndlessToggle(
+                                unlocked = cleared,
+                                endless = endless,
+                                onChange = { endless = it },
+                                accent = game.accent
+                            )
+                        }
                     },
                     onStart = { startRun() }
                 )
@@ -629,6 +710,81 @@ fun MergePotScreen(
         if (phase == GamePhase.PLAY && leftMs <= 8000) {
             UrgentFlash(active = true, modifier = Modifier.fillMaxSize())
         }
+    }
+}
+
+/** 右上角的大龙虾奖杯：合出的每一只都搬到这里，×N 计数 */
+@Composable
+private fun TrophyPill(count: Int) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color(0xFFFFF3D0))
+            .border(1.2.dp, Color(0xFFE0B040), RoundedCornerShape(50))
+            .padding(start = 4.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Sprite(mergeSpriteId(MAX_LEVEL), Modifier.size(26.dp))
+        Spacer(Modifier.width(2.dp))
+        Text(
+            "×$count",
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Black,
+            color = Color(0xFF9A2A0E)
+        )
+    }
+}
+
+/** 合出大龙虾的胜利横幅：金色艺术字 + 说明，停 1.7 秒后消散（盘面照常继续） */
+@Composable
+private fun VictoryRibbon(token: Int, modifier: Modifier = Modifier) {
+    val p = remember { Animatable(0f) }
+    LaunchedEffect(token) {
+        p.snapTo(0f)
+        p.animateTo(1f, tween(360))
+    }
+    val t = p.value
+    val sc = 0.55f + 0.45f * t
+    Column(
+        modifier.graphicsLayer {
+            scaleX = sc
+            scaleY = sc
+            rotationZ = -4f
+            alpha = t.coerceIn(0f, 1f)
+        },
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                "胜利！",
+                fontSize = 56.sp,
+                fontStyle = FontStyle.Italic,
+                fontWeight = FontWeight.Black,
+                color = Color(0xFF7A2410),
+                style = TextStyle(drawStyle = Stroke(width = 13f))
+            )
+            Text(
+                "胜利！",
+                fontSize = 56.sp,
+                fontStyle = FontStyle.Italic,
+                fontWeight = FontWeight.Black,
+                color = Color(0xFFFFD84D),
+                style = TextStyle(
+                    shadow = Shadow(color = Color(0xFFD9351E), blurRadius = 8f, offset = Offset(3f, 5f))
+                )
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "合出大龙虾！+$LOBSTER_BONUS 分 · 已搬到右上角，继续合",
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(Color(0xFF9A2A0E).copy(alpha = 0.9f))
+                .padding(horizontal = 11.dp, vertical = 4.dp)
+        )
     }
 }
 

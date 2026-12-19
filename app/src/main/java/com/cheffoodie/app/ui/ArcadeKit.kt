@@ -112,6 +112,9 @@ const val CATCH_MAX_LIVES = 5
 
 val ARCADE_GAME_IDS = listOf("merge", "mole", "memory", "catch")
 
+/** 通用道具：四个游戏的开局前都能备（分数加成）。背包与每日奖励里单独成组 */
+const val ARCADE_ALL_GAMES = "all"
+
 enum class ItemTiming { PRE, IN }
 
 /**
@@ -152,12 +155,37 @@ val ARCADE_ITEMS: List<ArcadeItem> = listOf(
     ArcadeItem("ct_heart", "catch", "加命煎蛋", "开局前用：本局初始多 1 条命（上限 5）", "it_ct_heart", ItemTiming.PRE, 3),
     ArcadeItem("ct_bowl", "catch", "超级大碗", "局中用：立刻变大 8 秒", "it_ct_bowl", ItemTiming.IN, 1),
     ArcadeItem("ct_magnet", "catch", "吸菜勺", "局中用：3 秒内自动接住所有掉落", "it_ct_magnet", ItemTiming.IN, 2),
-    ArcadeItem("ct_revive", "catch", "回魂汤", "开局前用：命用光时自动复活并加 1 条命，只救一次", "it_ct_revive", ItemTiming.PRE, 3)
+    ArcadeItem("ct_revive", "catch", "回魂汤", "开局前用：命用光时自动复活并加 1 条命，只救一次", "it_ct_revive", ItemTiming.PRE, 3),
+    // —— 通用：分数加成（四个游戏开局前都能备；同一局只能备一个） ——
+    ArcadeItem("sc_10", ARCADE_ALL_GAMES, "小加料", "开局前用：本局最终得分 +10%（结算时加上）", "it_sc_10", ItemTiming.PRE, 1),
+    ArcadeItem("sc_20", ARCADE_ALL_GAMES, "大加料", "开局前用：本局最终得分 +20%（结算时加上）", "it_sc_20", ItemTiming.PRE, 2),
+    ArcadeItem("sc_50", ARCADE_ALL_GAMES, "秘制高汤", "开局前用：本局最终得分 +50%（稀有，每天最多得 1 个）", "it_sc_50", ItemTiming.PRE, 3)
 )
 
 fun arcadeItem(id: String): ArcadeItem? = ARCADE_ITEMS.firstOrNull { it.id == id }
 
 fun itemsOfGame(gameId: String): List<ArcadeItem> = ARCADE_ITEMS.filter { it.gameId == gameId }
+
+/** 分数加成道具：id 以 sc_ 开头，结算最后按比例加分 */
+fun isScoreBonus(item: ArcadeItem): Boolean = item.id.startsWith("sc_")
+
+/** 已备道具里的分数加成百分比（只取一个，未备为 0） */
+fun scoreBonusPct(armed: Set<String>): Int = armed.sumOf { id ->
+    when (id) {
+        "sc_10" -> 10
+        "sc_20" -> 20
+        "sc_50" -> 50
+        else -> 0
+    }
+}
+
+/** 同一局只能备一个分数加成道具（10% / 20% / 50% 不叠加） */
+fun canArmScoreBonus(armed: Set<String>, item: ArcadeItem): Boolean =
+    !isScoreBonus(item) || armed.none { it.startsWith("sc_") }
+
+/** 本局最终得分 = 原始分 + 加成，向下取整 */
+fun withScoreBonus(raw: Int, pct: Int): Int =
+    if (pct <= 0) raw else raw + raw * pct / 100
 
 fun rewardQty(power: Int): Int = when {
     power >= 3 -> 1
@@ -174,10 +202,20 @@ fun dailyRewardItem(gameId: String, stage: Int, dayKey: String): ArcadeItem {
     return pool[idx.toInt()]
 }
 
-/** 某阶段四个游戏一共发什么：[道具 to 数量] */
-fun stageRewards(stage: Int, dayKey: String): List<Pair<ArcadeItem, Int>> =
-    ARCADE_GAME_IDS.map { gid -> dailyRewardItem(gid, stage, dayKey) }
+/** 某阶段发什么：[道具 to 数量]：四款游戏各一件 + 通用分数加成道具（10% / 20% 常见，50% 只在最后节点且每天最多 1 个） */
+fun stageRewards(stage: Int, dayKey: String): List<Pair<ArcadeItem, Int>> {
+    val base = ARCADE_GAME_IDS.map { gid -> dailyRewardItem(gid, stage, dayKey) }
         .map { it to rewardQty(it.power) }
+    val bonus = ArrayList<Pair<ArcadeItem, Int>>()
+    fun add(id: String, n: Int) { arcadeItem(id)?.let { bonus.add(it to n) } }
+    when (stage) {
+        1 -> add("sc_10", 2)
+        2 -> add("sc_20", 1)
+        3 -> { add("sc_10", 1); add("sc_20", 1) }
+        else -> add("sc_50", 1)
+    }
+    return base + bonus
+}
 
 fun stageRewardSummary(stage: Int, dayKey: String): String =
     stageRewards(stage, dayKey).joinToString(" · ") { "${it.first.name}×${it.second}" }
@@ -844,7 +882,8 @@ fun PreItemPicker(
     modifier: Modifier = Modifier
 ) {
     // 已备好的最后一件在背包里已经扣成 0 了，也要留在列表里让玩家看到「已备好」
-    val list = itemsOfGame(gameId).filter {
+    // 通用分数加成道具（gameId = all）四个游戏都能备
+    val list = (itemsOfGame(gameId) + itemsOfGame(ARCADE_ALL_GAMES)).filter {
         it.timing == ItemTiming.PRE && ((counts[it.id] ?: 0) > 0 || it.id in armed)
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -890,6 +929,59 @@ fun PreItemPicker(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * 通关后解锁的「无尽模式」开关：没通关记录时不显示（默认隐藏），解锁后也默认关闭。
+ * 开启后这一局不触发通关目标，一直玩到时间/生命耗尽。
+ */
+@Composable
+fun EndlessToggle(
+    unlocked: Boolean,
+    endless: Boolean,
+    onChange: (Boolean) -> Unit,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    if (!unlocked) return
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (endless) accent.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.86f))
+            .border(1.dp, if (endless) accent.copy(alpha = 0.55f) else Tokens.Line, RoundedCornerShape(12.dp))
+            .clickable { onChange(!endless) }
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("♾️", fontSize = 14.sp)
+        Spacer(Modifier.width(7.dp))
+        Column(Modifier.weight(1f)) {
+            Text("无尽模式 · 已通关解锁", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
+            Text(
+                if (endless) "本局不触发通关目标，一直刷到结束" else "默认关闭：按正常通关目标来",
+                fontSize = 9.5.sp,
+                color = Tokens.InkSoft
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Box(
+            Modifier
+                .width(38.dp)
+                .height(21.dp)
+                .clip(RoundedCornerShape(50))
+                .background(if (endless) accent else Color(0xFFD8CFC4)),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Box(
+                Modifier
+                    .padding(start = if (endless) 19.dp else 2.dp)
+                    .size(17.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White)
+            )
         }
     }
 }
@@ -950,13 +1042,14 @@ fun ItemBagCard(
                 lineHeight = 15.sp
             )
         } else {
-            ARCADE_GAME_IDS.forEach { gid ->
+            (ARCADE_GAME_IDS + ARCADE_ALL_GAMES).forEach { gid ->
                 val list = owned.filter { it.gameId == gid }
                 if (list.isNotEmpty()) {
                     val gname = when (gid) {
                         "merge" -> "合成大龙虾"
                         "mole" -> "拍蒜"
                         "memory" -> "记菜单"
+                        ARCADE_ALL_GAMES -> "通用 · 分数加成（任何游戏都能备）"
                         else -> "哐哐吃"
                     }
                     // 游戏名单独一行，道具按每行 4 个排：之前名字和道具挤在同一行，后面几个被压成竖排字

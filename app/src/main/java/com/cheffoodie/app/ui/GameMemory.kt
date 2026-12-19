@@ -94,12 +94,14 @@ private const val HIDDEN_BONUS = 25
 
 /**
  * 第 N 关几对牌、给多长时间。
- * 初始 8 张牌（4 对）保留，之后每三关多一对；时间放宽（45s 起、每关 -1s、最低 28s）。
+ * 初始 8 张牌（4 对）保留，之后每三关多一对；时间放宽（45s 起、每关 -1s）。
+ * 难度封顶：最多 7 对（14 张牌，第 10 关起）、每关时间最低 32 秒（第 14 关起）——
+ * 之后关卡号继续涨（多拿分数），但牌数与耐心不再变苛刻。
  */
 private fun memoryConfig(level: Int): Pair<Int, Int> {
     val lv = level.coerceAtLeast(1)
-    val pairs = (4 + (lv - 1) / 3).coerceAtMost(9)
-    val secs = (45 - (lv - 1)).coerceAtLeast(28)
+    val pairs = (4 + (lv - 1) / 3).coerceAtMost(7)
+    val secs = (45 - (lv - 1)).coerceAtLeast(32)
     return pairs to secs
 }
 
@@ -141,6 +143,8 @@ fun MenuMemoryScreen(
     var armedPre by remember { mutableStateOf(setOf<String>()) }
     var runBonusMs by remember { mutableIntStateOf(0) }
     var runPeekMs by remember { mutableIntStateOf(0) }
+    // 本局分数加成道具（10% / 20% / 50%，同一局只备一个）
+    var runBonusPct by remember { mutableIntStateOf(0) }
     // 续壶茶（高级道具）：本局客人耐心用光时自动再等 5 秒，只救一次
     var rescueLeft by remember { mutableIntStateOf(0) }
     var peekAll by remember { mutableStateOf(false) }
@@ -177,9 +181,14 @@ fun MenuMemoryScreen(
     val totalMs = cfg.second * 1000 + runBonusMs
     val scope = rememberCoroutineScope()
 
+    /** 本局最终得分 = 原始分 + 分数加成道具 */
+    fun finalOf(raw: Int): Int = withScoreBonus(raw, runBonusPct)
+
     fun armPre(item: ArcadeItem) {
         if (item.id in armedPre) return
         if ((itemCounts[item.id] ?: 0) <= 0) return
+        // 分数加成道具同一局只能备一个（10% / 20% / 50% 不叠加）
+        if (!canArmScoreBonus(armedPre, item)) return
         // 先只在本页标记「备好」，真正开打（startRun）才扣道具：中途退出不亏
         armedPre = armedPre + item.id
     }
@@ -254,6 +263,7 @@ fun MenuMemoryScreen(
         armedPre = emptySet()
         runBonusMs = if ("mm_tea" in armed) 8_000 else 0
         runPeekMs = if ("mm_glasses" in armed) 1_500 else 0
+        runBonusPct = scoreBonusPct(armed)
         rescueLeft = if ("mm_refill" in armed) 1 else 0
         level = 1
         score = 0
@@ -279,7 +289,8 @@ fun MenuMemoryScreen(
         Sound.stopAmbient()
         Sound.play(Sound.Cue.COVER, force = soundOn)
         timedOut = timeout
-        isNew = onRunOver(score, level)
+        val total = finalOf(score)
+        isNew = onRunOver(total, level)
         submitted = true
         if (timeout) {
             endTitle = "客人：那我先走了……"
@@ -291,7 +302,7 @@ fun MenuMemoryScreen(
             endRetryLabel = "再来一局"
         }
         val list = ArrayList<String>()
-        diffHint(score, prevScore)?.let { list.add(it) }
+        diffHint(total, prevScore)?.let { list.add(it) }
         val need = pairs - pairCount(matched)
         if (need > 0) list.add("第 $level 关还差 $need 对就翻完了")
         if (maxChain >= 2) list.add("最长连对 x$maxChain，翻对别停手")
@@ -302,7 +313,7 @@ fun MenuMemoryScreen(
     /** 中途退出：按当前分数结算进榜 */
     fun exit() {
         Sound.stopAmbient()
-        if (!submitted && score > 0) onRunOver(score, level)
+        if (!submitted && score > 0) onRunOver(finalOf(score), level)
         submitted = true
         onBack()
     }
@@ -491,7 +502,7 @@ fun MenuMemoryScreen(
                         RunOverCard(
                             game = game,
                             title = endTitle,
-                            score = score,
+                            score = finalOf(score),
                             level = level,
                             bestScore = best,
                             bestLevel = bestLevel,
@@ -500,6 +511,8 @@ fun MenuMemoryScreen(
                                 (if (wishText.isNotBlank()) " 客人留言：$wishText" else ""),
                             comment = comment,
                             hints = hints,
+                            bonusPct = runBonusPct,
+                            bonus = finalOf(score) - score,
                             retryLabel = endRetryLabel,
                             assist = if (assistUsed) null else assist,
                             onRetry = {

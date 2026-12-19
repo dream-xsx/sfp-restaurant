@@ -245,6 +245,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var arcadeLast by mutableStateOf(store.loadArcadeLast())
         private set
 
+    /** 通关记录：{游戏 id}。有的游戏才在开局说明页露出「无尽模式」开关（默认隐藏、默认关闭） */
+    var arcadeCleared by mutableStateOf(store.loadArcadeCleared())
+        private set
+
+    fun isCleared(gameId: String): Boolean = gameId in arcadeCleared
+
+    fun markArcadeCleared(gameId: String) {
+        if (gameId in arcadeCleared) return
+        arcadeCleared = arcadeCleared + gameId
+        store.saveArcadeCleared(arcadeCleared)
+    }
+
     /** 消耗性道具库存：{道具 id: 数量}，跨天保留 */
     var arcadeItems by mutableStateOf(store.loadArcadeItems())
         private set
