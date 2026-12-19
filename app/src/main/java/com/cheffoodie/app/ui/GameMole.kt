@@ -219,6 +219,7 @@ fun TapGarlicScreen(
         dollTalk("开拍！")
         if (assist.state == "ok") assist.consume()
         runId += 1
+        fireToken += 1
         Sound.play(Sound.Cue.IGNITE, force = soundOn)
         phase = GamePhase.PLAY
     }
@@ -321,7 +322,9 @@ fun TapGarlicScreen(
         while (phase == GamePhase.PLAY) {
             val stayBase = (830f / t.speed).toLong().coerceAtLeast(300L)
             val gap = (540f / (t.speed * t.density)).toLong().coerceAtLeast(180L)
-            delay(gap)
+            // 10 连后：所有蒜头提前 0.1 秒冒头（给「预判」的爽感，而不是一味加快速度）
+            val lead = if (combo >= 10) 100L else 0L
+            delay((gap - lead).coerceAtLeast(120L))
             if (phase != GamePhase.PLAY) break
 
             val free = holes.indices.filter { holes[it].kind == 0 }
@@ -575,7 +578,6 @@ fun TapGarlicScreen(
                     hitKind = hitKind,
                     hitAt = hitAt,
                     quakeToken = quakeToken,
-                    anticipate = combo >= 10,
                     accent = game.accent,
                     modifier = Modifier.weight(1f)
                 ) { tap(it) }
@@ -675,7 +677,6 @@ private fun MoleBoard(
     hitKind: List<Int>,
     hitAt: List<Int>,
     quakeToken: Int,
-    anticipate: Boolean,
     accent: Color,
     modifier: Modifier = Modifier,
     onTap: (Int) -> Unit
@@ -707,7 +708,6 @@ private fun MoleBoard(
                             hit = hitKind[i],
                             hitToken = hitAt[i],
                             quakeToken = quakeToken,
-                            anticipate = anticipate,
                             accent = accent,
                             modifier = Modifier.weight(1f)
                         ) { onTap(i) }
@@ -726,7 +726,6 @@ private fun MoleHole(
     hit: Int,
     hitToken: Int,
     quakeToken: Int,
-    anticipate: Boolean,
     accent: Color,
     modifier: Modifier = Modifier,
     onTap: () -> Unit
@@ -739,10 +738,9 @@ private fun MoleHole(
         animationSpec = infiniteRepeatable(tween(130), RepeatMode.Reverse),
         label = "tauntDeg"
     )
-    // 10 连后：冒头动画提前 0.1 秒开跑（更容易预判）
     val rise by animateFloatAsState(
         if (active) 1f else 0f,
-        tween(if (peek) 70 else if (anticipate) 230 else 130),
+        tween(if (peek) 70 else 130),
         label = "rise"
     )
     val sink = if (peek) 0.24f else 0f

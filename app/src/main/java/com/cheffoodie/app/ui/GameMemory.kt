@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -76,7 +77,7 @@ private val DISH_ART = mapOf(
     "阳春面" to "mm_dish_yangchunmian",
     "例汤" to "mm_dish_lishuitang",
     "清蒸鱼" to "mm_dish_qingzhengyu",
-    "麻婆豆腐" to "mm_dish_mapodoufu",
+    "麻婆豆腐" to "mm_dish_mapodofu",
     "口水鸡" to "mm_dish_koushuiji",
     "蒜泥黄瓜" to "mm_dish_suannihuanggua",
     "蛋炒饭" to "mm_dish_dancaofan",
@@ -103,12 +104,12 @@ private fun memoryConfig(level: Int): Pair<Int, Int> {
 /** 过关时剩余时间折算成分数：一秒 5 分，鼓励记牢了快收 */
 private const val TIME_BONUS_PER_SEC = 5
 
-/** 客人心情：期待 → 无聊 → 打哈欠 → 看手机 */
-private fun guestMood(frac: Float): Pair<String, String> = when {
-    frac > 0.65f -> "😊" to "期待"
-    frac > 0.40f -> "😐" to "无聊"
-    frac > 0.20f -> "🥱" to "打哈欠"
-    else -> "📱" to "看手机"
+/** 客人心情：期待 → 无聊 → 打哈欠 → 看手机（表情图 + 兜底 emoji + 文案） */
+private fun guestMood(frac: Float): Triple<String, String, String> = when {
+    frac > 0.65f -> Triple("😊", "期待", "mm_guest_happy")
+    frac > 0.40f -> Triple("😐", "无聊", "mm_guest_bored")
+    frac > 0.20f -> Triple("🥱", "打哈欠", "mm_guest_yawn")
+    else -> Triple("📱", "看手机", "mm_guest_phone")
 }
 
 @Composable
@@ -166,9 +167,12 @@ fun MenuMemoryScreen(
     /** 发牌：上一局客人点的「下次想吃的」变成今日隐藏菜彩蛋牌 */
     fun deal(lv: Int) {
         val (p, _) = memoryConfig(lv)
-        val picked = MENU_POOL.shuffled(Random(System.nanoTime())).take(p)
+        val wish = wishDish
+        // 客人点名的「下次想吃的」不混进普通对子，保证一定以隐藏菜彩蛋牌出现
+        val pool = if (wish != null) MENU_POOL.filter { it.name != wish.name } else MENU_POOL
+        val picked = pool.shuffled(Random(System.nanoTime())).take(p)
         val base = (picked + picked).map { MENU_POOL.indexOf(it) }.toMutableList()
-        val bonus = wishDish?.takeIf { it !in picked }
+        val bonus = wish
         if (bonus != null) base.add(HIDDEN_ID)
         val shuffled = base.shuffled(Random(System.nanoTime()))
         deck = shuffled
@@ -316,6 +320,8 @@ fun MenuMemoryScreen(
                         " · 客人：上菜速度可以，下次还来"
                     guestSay = "上菜速度可以，下次还来！"
                     pickWish()
+                    // 客人当着面点下一局的菜（下一关隐藏菜彩蛋牌就是它）
+                    if (wishText.isNotBlank()) clearGain = clearGain + " · $wishText"
                     phase = GamePhase.CLEAR
                 }
             } else {
@@ -329,10 +335,10 @@ fun MenuMemoryScreen(
         }
     }
 
-    // 客人台词过一会儿回到心情台词
-    LaunchedEffect(guestSay) {
-        if (phase == GamePhase.PLAY && guestSay != "老板，我今天想吃这几样！") {
-            delay(1700)
+    // 客人台词过一会儿回到心情台词（开局那句点单也收起来，露出期待/无聊/打哈欠/看手机）
+    LaunchedEffect(guestSay, phase) {
+        if (phase == GamePhase.PLAY && guestSay.isNotEmpty()) {
+            delay(1800)
             if (phase == GamePhase.PLAY) guestSay = ""
         }
     }
@@ -357,7 +363,8 @@ fun MenuMemoryScreen(
     }
 
     val frac = (leftMs.toFloat() / totalMs.coerceAtLeast(1)).coerceIn(0f, 1f)
-    val (moodEmoji, moodLabel) = guestMood(frac)
+    val (moodEmoji, moodLabel, moodArt) = guestMood(frac)
+    val moodHasArt = hasSprite(moodArt)
     val showSay = if (phase == GamePhase.PLAY) guestSay.ifBlank { when {
         frac > 0.65f -> "老板，慢慢记，我不急～"
         frac > 0.40f -> "老板，有点慢了哦……"
@@ -425,24 +432,41 @@ fun MenuMemoryScreen(
                     ) {
                         Text("客人耐心", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Tokens.InkSoft)
                         NoodleTimerBar(leftMs = leftMs, totalMs = totalMs, accent = game.accent, modifier = Modifier.weight(1f))
-                        Text("$moodEmoji $moodLabel", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Tokens.InkSoft)
+                        Text(if (moodHasArt) moodLabel else "$moodEmoji $moodLabel", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Tokens.InkSoft)
                     }
                     Spacer(Modifier.height(4.dp))
                     // 客人：头像 + 气泡 + 已划掉的菜
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier
-                                .size(52.dp)
+                                .size(56.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(Color(0xFFFFF1DF)),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (hasSprite("mm_guest")) {
-                                Sprite("mm_guest", Modifier.fillMaxSize().padding(2.dp))
-                            } else {
-                                GameArt(Modifier.fillMaxSize(), zoom = 1.3f) { u -> fatBoyArt(u, Face.HAPPY) }
+                            when {
+                                moodHasArt -> Sprite(moodArt, Modifier.fillMaxSize().padding(1.dp))
+                                hasSprite("mm_guest") -> Sprite("mm_guest", Modifier.fillMaxSize().padding(2.dp))
+                                else -> GameArt(Modifier.fillMaxSize(), zoom = 1.3f) { u -> fatBoyArt(u, Face.HAPPY) }
                             }
-                            Text(moodEmoji, fontSize = 15.sp, modifier = Modifier.align(Alignment.TopEnd))
+                            if (!moodHasArt) {
+                                Text(moodEmoji, fontSize = 15.sp, modifier = Modifier.align(Alignment.TopEnd))
+                            }
+                            // 翻对一对：客人头上冒出一个小勾
+                            if (pairCount(matched) > 0) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 4.dp, y = (-4).dp)
+                                        .size(20.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(Tokens.Green)
+                                        .border(1.5.dp, Color.White, RoundedCornerShape(50)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("✓", fontSize = 12.sp, fontWeight = FontWeight.Black, color = Color.White)
+                                }
+                            }
                         }
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
@@ -605,8 +629,8 @@ private fun MemoryCard(
                 verticalArrangement = Arrangement.Center
             ) {
                 if (hasSprite(item.art)) {
-                    // 菜图占满卡片主体
-                    Sprite(item.art, Modifier.fillMaxWidth().weight(1f))
+                    // 菜图占满卡片主体；隐藏菜顶上留一条放金标
+                    Sprite(item.art, Modifier.fillMaxWidth().weight(1f).padding(top = if (hidden) 14.dp else 0.dp))
                 } else {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         Box(
@@ -651,15 +675,15 @@ private fun MemoryCard(
             if (hidden) {
                 Text(
                     "隐藏菜 +$HIDDEN_BONUS",
-                    fontSize = 8.sp,
+                    fontSize = 7.5.sp,
                     fontWeight = FontWeight.Black,
                     color = Color(0xFF9A5B12),
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 2.dp)
+                        .align(Alignment.TopCenter)
+                        .padding(top = 2.dp)
                         .clip(RoundedCornerShape(50))
                         .background(Color(0xFFFFE9A8))
-                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                        .padding(horizontal = 5.dp, vertical = 0.5.dp)
                 )
             }
         }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -352,12 +354,23 @@ fun GameScaffold(
                 content()
             }
             if (overlay != null) {
-                Box(
+                // 结算/过关/图鉴卡片：内容多时可滚动，小屏也不截断
+                BoxWithConstraints(
                     Modifier
                         .fillMaxSize()
-                        .background(Tokens.Ink.copy(alpha = 0.34f)),
-                    contentAlignment = Alignment.Center
-                ) { overlay() }
+                        .background(Tokens.Ink.copy(alpha = 0.34f))
+                ) {
+                    val vh = maxHeight
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .heightIn(min = vh)
+                            .padding(vertical = 12.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) { overlay() }
+                }
             }
         }
     }

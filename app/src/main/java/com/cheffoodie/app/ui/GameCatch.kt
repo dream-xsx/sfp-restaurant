@@ -67,11 +67,13 @@ import kotlin.random.Random
  * 去掉辣椒、炸弹、护盾，道具语义全部视觉化：
  *  - 菜品（冒热气）+10 / 大份 +20 / 加急 +30 / 黄焖土豆 +100
  *  - 星星 +15：集 3 颗进 20 秒暴走
- *  - 爱心饭团：+1 命（娃娃打个嗝）
+ *  - 爱心饭团：+1 命（娃娃打个嗝），最多补到 5 条命
  *  - 大碗：短时变大（碗扣头上，露出两只眼睛）
  *  - 小风扇：落物变慢（贴着「凉」字）
- *  - 黑暗料理：-1 命、断连击（娃娃脸发绿 + 「这啥啊」）
- * 最大生命 3 条。娃娃状态画在脸上/身上：饭粒=连击、鼓肚子=变大、头顶转星=暴走将至、脸发青=中毒。
+ *  - 黑暗料理：-1 命、断连击（娃娃脸发绿 + 「这啥啊」），越到后期越常出来
+ * 漏接菜品同样 -1 命、断连击（暴走期间不扣命）。
+ * 初始 3 条命、上限 5 条（老板奖励可把初始抬到 5）。
+ * 娃娃状态画在脸上/身上：饭粒=连击、鼓肚子=变大、头顶转星=暴走将至、脸发青=中毒。
  */
 private data class Drop(
     val x: Float,
@@ -91,8 +93,7 @@ private const val K_BOWL = 6
 private const val K_FAN = 7
 private const val K_DARK = 8
 
-/** 最大生命 3 条（老板奖励最多再 +2） */
-private const val CATCH_LIVES = 3
+/** 初始生命 3 条、上限 5 条（常量在 ArcadeKit：CATCH_START_LIVES / CATCH_MAX_LIVES） */
 
 /** 撑到 90 秒难度摸顶，之后稳住 */
 private const val HEAT_MS = 90_000f
@@ -166,7 +167,7 @@ fun CatchOrderScreen(
     var potatoCaught by remember { mutableIntStateOf(0) }
     var darkCaught by remember { mutableIntStateOf(0) }
     var missedDishes by remember { mutableIntStateOf(0) }
-    var lives by remember { mutableIntStateOf(CATCH_LIVES) }
+    var lives by remember { mutableIntStateOf(CATCH_START_LIVES) }
     var combo by remember { mutableIntStateOf(0) }
     var maxCombo by remember { mutableIntStateOf(0) }
     var elapsedMs by remember { mutableIntStateOf(0) }
@@ -220,7 +221,9 @@ fun CatchOrderScreen(
         animationSpec = infiniteRepeatable(tween(850, easing = LinearEasing), RepeatMode.Restart), label = "sa"
     )
 
-    val maxLives = perks.catchLives
+    // 上限固定 5 条；老板节点只抬初始命数
+    val maxLives = CATCH_MAX_LIVES
+    val startLives = perks.catchLives.coerceIn(CATCH_START_LIVES, CATCH_MAX_LIVES)
 
     fun play(cue: Sound.Cue) = Sound.play(cue, force = soundOn)
 
@@ -233,7 +236,7 @@ fun CatchOrderScreen(
         if (reshuffle) distVariant = (distVariant + 1) % 3
         score = 0; caught = 0; bigCaught = 0; rushCaught = 0; potatoCaught = 0
         darkCaught = 0; missedDishes = 0
-        lives = maxLives; combo = 0; maxCombo = 0; elapsedMs = 0
+        lives = startLives; combo = 0; maxCombo = 0; elapsedMs = 0
         items = emptyList(); basketX = 0.5f; slowMs = 0; bigMs = 0
         isNew = false; submitted = false; assistUsed = false
         starStreak = 0; maxStarStreak = 0; rageMs = 0; rageArt = ""; rageCount = 0
@@ -271,7 +274,7 @@ fun CatchOrderScreen(
         if (darkCaught > 0) {
             list.add("刚才如果没接那个黑暗料理，连击能上 ${maxCombo + darkCaught}")
         } else if (missedDishes > 0) {
-            list.add("刚才漏了 $missedDishes 份菜，不断连击能多拿不少")
+            list.add("刚才漏了 $missedDishes 份菜，一份 -1 命，接稳点能多撑好久")
         }
         if (rageCount == 0 && maxStarStreak >= 2) {
             list.add("再来一次，最多能多拿 ${3 - maxStarStreak} 颗星就进暴走")
@@ -422,10 +425,11 @@ fun CatchOrderScreen(
                     if (ny >= 0.80f && d.y < 0.80f) {
                         val got = abs(d.x - basketX) <= half
                         if (!got) {
-                            // 漏接菜品：只断连击、不扣命（3 条命只被黑暗料理吃掉），已集到的星星保留
+                            // 漏接菜品：-1 命 + 断连击（暴走期间不扣命）
                             if (isDishKind(d.kind)) {
                                 missedDishes += 1
                                 if (!inRage) {
+                                    lifeDelta -= 1
                                     breakCombo = true
                                     gotTone = 1
                                 }
@@ -567,7 +571,8 @@ fun CatchOrderScreen(
                 if (potatoCaught > 0) GameChip("土豆", "$potatoCaught", accent = Color(0xFFB8860B))
                 Spacer(Modifier.weight(1f))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    repeat(maxLives) { i ->
+                    // 命数格：一开始 3 格（老板奖励抬到 4/5 格），吃到饭团补出来的命也会多出一格
+                    repeat(maxOf(startLives, lives).coerceAtMost(maxLives)) { i ->
                         Text(
                             if (i < lives) "❤" else "🤍",
                             fontSize = 13.sp,
@@ -697,6 +702,19 @@ fun CatchOrderScreen(
                                             Color(0xFF8E44AD).copy(alpha = (0.35f * (1f - ph)).coerceIn(0f, 0.35f)),
                                             radius = (12f + ph * 10f) * u,
                                             center = Offset((36f + k * 14f) * u, (44f - ph * 34f) * u)
+                                        )
+                                    }
+                                }
+                            }
+                            // 菜品冒热气（大份/加急同样冒）
+                            if (d.kind == K_DISH || d.kind == K_BIG || d.kind == K_RUSH) {
+                                GameArt(Modifier.fillMaxSize()) { u ->
+                                    repeat(2) { k ->
+                                        val ph = (starAura + k * 0.5f) % 1f
+                                        drawCircle(
+                                            Color.White.copy(alpha = 0.62f * (1f - ph)),
+                                            radius = (5.5f + ph * 6f) * u,
+                                            center = Offset((40f + k * 22f) * u, (26f - ph * 20f) * u)
                                         )
                                     }
                                 }
@@ -927,12 +945,12 @@ fun CatchOrderScreen(
             if (phase == GamePhase.INTRO) {
                 LevelBanner(
                     level = 1,
-                    goal = "${maxLives} 条命 · 菜 +分 · 星星集 3 颗进暴走 · 饭团加命 · 大碗变大 · 风扇减速 · 别接黑暗料理",
+                    goal = "初始 ${startLives} 条命（上限 ${maxLives}）· 漏接菜 / 黑暗料理 -1 命 · 星星集 3 颗进暴走 · 饭团加命 · 大碗变大 · 风扇减速",
                     accent = game.accent,
                     title = "哐哐开吃",
                     hideTag = true,
                     startLabel = "开吃！",
-                    perk = if (perks.any) "多 ${perks.catchLives - CATCH_LIVES} 条命" else null,
+                    perk = if (startLives > CATCH_START_LIVES) "初始多 ${startLives - CATCH_START_LIVES} 条命" else null,
                     onStart = { startRun() }
                 )
             }
@@ -1279,7 +1297,7 @@ internal fun EffectPill(text: String, color: Color) {
 }
 
 /**
- * 掉什么：不同菜品分值固定，越到后期高分菜越多；头 12 秒不扔黑暗料理。
+ * 掉什么：不同菜品分值固定，越到后期高分菜越多、黑暗料理越密；头 12 秒不扔黑暗料理。
  * variant：0 常规 · 1 大份多（换个零食的第一种口味）· 2 惊喜多（大碗/风扇/饭团/土豆都更常见，黑暗料理少一点）
  */
 private fun rollKind(elapsedMs: Int, lives: Int, maxLives: Int, variant: Int): Int {
@@ -1298,7 +1316,8 @@ private fun rollKind(elapsedMs: Int, lives: Int, maxLives: Int, variant: Int): I
     if (lives < maxLives) add(K_RICE, 4.5f * if (variant == 2) 1.6f else 1f)
     add(K_BOWL, 3.6f * if (variant == 2) 1.7f else 1f)
     add(K_FAN, 3.6f * if (variant == 2) 1.7f else 1f)
-    if (!early) add(K_DARK, (5f + heat * 6f) * if (variant == 2) 0.6f else 1f)
+    // 黑暗料理：越到后期越多（二次曲线，最后 30 秒明显变密）
+    if (!early) add(K_DARK, (4f + heat * heat * 16f) * if (variant == 2) 0.7f else 1f)
     var total = 0
     table.forEach { total += it.second }
     var r = Random.nextInt(total)

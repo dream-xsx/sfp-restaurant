@@ -86,12 +86,17 @@ fun arcadeRevenue(gameId: String, score: Int): Int {
     }
 }
 
+/** 哐哐吃：初始 3 条命，靠饭团加到上限 5 条；老板节点再给初始 +1/节点（最多 +2） */
+const val CATCH_START_LIVES = 3
+const val CATCH_MAX_LIVES = 5
+
 /** 每解锁一个老板节点，四个游戏各拿一份小奖励（一次性，当日有效） */
 data class ArcadePerks(val nodes: Int) {
     val mergeUndo: Int get() = 1 + nodes
     val moleSec: Int get() = nodes * 2
     val memorySec: Int get() = nodes
-    val catchLives: Int get() = 3 + nodes.coerceAtMost(2)
+    /** 开局命数（初始 3，打满老板节点最多 5） */
+    val catchLives: Int get() = (CATCH_START_LIVES + nodes.coerceAtMost(2)).coerceAtMost(CATCH_MAX_LIVES)
     val any: Boolean get() = nodes > 0
 }
 
@@ -595,7 +600,7 @@ fun DailyRevenueCard(revenue: Int, nodes: Int, modifier: Modifier = Modifier) {
             if (nodes <= 0) {
                 "每玩一局都算营业额 · 每到 25% 老板发一份小奖励"
             } else {
-                "老板奖励已生效：合成可撤销 ${1 + nodes} 次 · 拍蒜 +${nodes * 2}s · 记菜单 +${nodes}s · 哐哐吃 ${3 + nodes.coerceAtMost(2)} 条命"
+                "老板奖励已生效：合成可撤销 ${1 + nodes} 次 · 拍蒜 +${nodes * 2}s · 记菜单 +${nodes}s · 哐哐吃初始 ${(CATCH_START_LIVES + nodes.coerceAtMost(2)).coerceAtMost(CATCH_MAX_LIVES)} 条命（上限 $CATCH_MAX_LIVES）"
             },
             fontSize = 10.5.sp,
             color = Tokens.InkSoft,

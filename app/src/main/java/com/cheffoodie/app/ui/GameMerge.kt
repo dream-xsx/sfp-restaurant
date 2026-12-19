@@ -213,8 +213,8 @@ fun MergePotScreen(
     var fireToken by remember { mutableIntStateOf(0) }
     var timePop by remember { mutableIntStateOf(0) }
     var timePopText by remember { mutableStateOf("") }
-    // 撤销：每次开局有（1 + 老板节点数）次
-    var undoLeft by remember { mutableIntStateOf(0) }
+    // 撤销：每次开局有（1 + 老板节点数）次；进局前也先按奖励显示
+    var undoLeft by remember { mutableIntStateOf(perks.mergeUndo) }
     var undoBoard by remember { mutableStateOf<IntArray?>(null) }
     var undoScore by remember { mutableIntStateOf(0) }
     var undoTime by remember { mutableIntStateOf(0) }
@@ -281,11 +281,12 @@ fun MergePotScreen(
         onBack()
     }
 
-    /** 搭子点头了：把里头最小的四样舀出来，盘面又能转了 */
+    /** 搭子点头了：把里头最小的四样舀出来，盘面又能转了；时间用光则补 15 秒 */
     fun revive() {
         val b = board.copyOf()
         b.indices.filter { b[it] > 0 }.sortedBy { b[it] }.take(4).forEach { b[it] = 0 }
         board = b
+        if (leftMs <= 0) leftMs = 15_000
         burstLevel = 0
         mergeFx = emptyList()
         chainPop = 0
@@ -338,6 +339,9 @@ fun MergePotScreen(
                 timePopText = "+${addSec}s"
                 timePop += 1
             }
+        } else {
+            // 普通移动：木勺轻碰锅沿「哆」
+            Sound.play(Sound.Cue.WOOD, force = soundOn)
         }
         // 只有这一步真的新合出稀有食材才庆祝
         if (r.topMade >= 5) {
