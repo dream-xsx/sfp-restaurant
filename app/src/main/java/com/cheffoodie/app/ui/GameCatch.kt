@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -74,8 +75,8 @@ import kotlin.random.Random
  *  - 小风扇：落物变慢（贴着「凉」字）
  *  - 黑暗料理：-1 命、断连击（娃娃脸发绿 + 「这啥啊」），越到后期越常出来
  * 漏接菜品同样 -1 命、断连击（暴走期间不扣命）。
- * 初始 3 条命、上限 5 条（老板奖励可把初始抬到 5）。
- * 娃娃状态画在脸上/身上：饭粒=连击、鼓肚子=变大、头顶转星=暴走将至、脸发青=中毒。
+ * 初始 3 条命、上限 5 条（老板奖励可把初始抬到 5）；「回魂汤」高级道具/搭子助力可复活并加 1 条命。
+ * 娃娃状态画在脸上/身上：饭粒=连击、鼓肚子=变大、身上绕星=暴走将至、脸发青=中毒。
  */
 private data class Drop(
     val x: Float,
@@ -214,6 +215,8 @@ fun CatchOrderScreen(
     var runSlowMul by remember { mutableFloatStateOf(1f) }
     var runExtraLife by remember { mutableIntStateOf(0) }
     var magnetMs by remember { mutableIntStateOf(0) }
+    // 回魂汤（高级道具）：本局命用光时自动复活并加 1 条命，只救一次
+    var reviveLeft by remember { mutableIntStateOf(0) }
     // 结算
     val prevScore = remember { prevScoreIn }
     var comment by remember { mutableStateOf("") }
@@ -275,6 +278,7 @@ fun CatchOrderScreen(
         armedPre = emptySet()
         runSlowMul = if ("ct_soup" in armed) 0.85f else 1f
         runExtraLife = if ("ct_heart" in armed) 1 else 0
+        reviveLeft = if ("ct_revive" in armed) 1 else 0
         magnetMs = 0
         score = 0; caught = 0; bigCaught = 0; rushCaught = 0; potatoCaught = 0
         darkCaught = 0; missedDishes = 0
@@ -289,6 +293,7 @@ fun CatchOrderScreen(
         fireToken += 1
         play(Sound.Cue.IGNITE)
         phase = GamePhase.PLAY
+        if (distVariant != 0) say("这局口味：${snackFlavor(distVariant)}")
     }
 
     fun finish() {
@@ -316,10 +321,10 @@ fun CatchOrderScreen(
         if (darkCaught > 0) {
             list.add("刚才如果没接那个黑暗料理，连击能上 ${maxCombo + darkCaught}")
         } else if (missedDishes > 0) {
-            list.add("刚才漏了 $missedDishes 份菜，一份 -1 命，接稳点能多撑好久")
+            list.add("刚才漏了 $missedDishes 份菜，接稳点能多撑好久")
         }
         if (rageCount == 0 && maxStarStreak >= 2) {
-            list.add("再来一次，最多能多拿 ${3 - maxStarStreak} 颗星就进暴走")
+            list.add("再来一次，最多还能多凑 ${3 - maxStarStreak} 颗星")
         }
         if (list.isEmpty()) list.add("接菜连击不断，分数翻着涨")
         hints = list
@@ -334,15 +339,17 @@ fun CatchOrderScreen(
         onBack()
     }
 
+    /** 搭子拉一把 / 复活：加 1 条命接着吃（与高级道具「回魂汤」同效果） */
     fun revive() {
-        lives = maxLives
+        lives = 1
         items = emptyList()
         rageMs = 0
         rageArt = ""
         starStreak = 0
         darkFx = null
         magnetMs = 0
-        say("满血复活！")
+        showLifeLost = false
+        say("回魂汤！又活过来啦")
         phase = GamePhase.PLAY
         runId += 1
     }
@@ -363,12 +370,8 @@ fun CatchOrderScreen(
     }
     LaunchedEffect(rageToken) {
         if (rageToken > 0) {
-            rageArt = "进入暴走模式"
-            kotlinx.coroutines.delay(900)
-            rageArt = "猛猛吃！"
-            kotlinx.coroutines.delay(1000)
-            rageArt = "鸡腿雨来啦！"
-            kotlinx.coroutines.delay(900)
+            rageArt = "暴走啦！"
+            kotlinx.coroutines.delay(1100)
             rageArt = ""
         }
     }
@@ -513,15 +516,8 @@ fun CatchOrderScreen(
                                             rageMs = RAGE_MS
                                             rageToken += 1
                                             rageCount += 1
-                                            say("暴走啦！猛猛吃！")
-                                        } else {
-                                            say(when (starStreak) {
-                                                1 -> "星星 1/3，再来两颗！"
-                                                else -> "星星 2/3，还差一颗！"
-                                            })
+                                            say("暴走啦！")
                                         }
-                                    } else {
-                                        say("星星钻进嘴里！")
                                     }
                                 }
                                 K_POTATO -> {
@@ -608,7 +604,24 @@ fun CatchOrderScreen(
                         if (darkNow != null) sickToken += 1
                     }
                 }
-                if (lives <= 0) finish()
+                if (lives <= 0) {
+                    if (reviveLeft > 0) {
+                        reviveLeft -= 1
+                        lives = 1
+                        items = emptyList()
+                        rageMs = 0
+                        rageArt = ""
+                        starStreak = 0
+                        darkFx = null
+                        magnetMs = 0
+                        showLifeLost = false
+                        lifeGainToken += 1
+                        say("回魂汤！又活过来啦")
+                        play(Sound.Cue.ITEM)
+                    } else {
+                        finish()
+                    }
+                }
             }
         }
     }
@@ -662,16 +675,15 @@ fun CatchOrderScreen(
                             bestScore = best,
                             bestLevel = bestLevel,
                             isNew = isNew,
-                            note = "吃饱程度：$fullness。哐哐吃了 $caught 份" +
-                                (if (bigCaught > 0) "（大份 $bigCaught）" else "") +
-                                (if (rushCaught > 0) "（加急 $rushCaught）" else "") +
-                                (if (potatoCaught > 0) "（黄焖土豆 $potatoCaught）" else "") +
+                            note = "吃饱程度：$fullness。$caught 份菜下肚" +
+                                (if (potatoCaught > 0) "，黄焖土豆 $potatoCaught 个" else "") +
                                 "，最长连击 $maxCombo" +
-                                (if (rageCount > 0) "，暴走 $rageCount 次" else "") + "。",
+                                (if (rageCount > 0) "，暴走 $rageCount 次" else "") + "。" +
+                                " 本局口味：${snackFlavor(distVariant)}。",
                             comment = comment,
                             hints = hints,
                             retryLabel = "再喂一轮",
-                            extraLabel = "换个零食",
+                            extraLabel = "换个零食（${snackFlavor((distVariant + 1) % 3)}）",
                             onExtra = {
                                 // 重新随机开局道具分布（下一轮换一套掉落口味）
                                 Sound.play(Sound.Cue.NEXT, force = soundOn)
@@ -945,7 +957,6 @@ fun CatchOrderScreen(
                         score = score,
                         rage = rageMs > 0,
                         popToken = popToken,
-                        starStreak = starStreak,
                         modifier = Modifier.align(Alignment.TopCenter).padding(top = 30.dp)
                     )
                     // 台面
@@ -1061,7 +1072,7 @@ fun CatchOrderScreen(
                     if (rageMs > 0) {
                         val pulse = 0.85f + 0.15f * ragePulse
                         Text(
-                            "🔥 暴走 · 只掉菜 · 速度狂飙 · 分数×2",
+                            "🔥 暴走中",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Black,
                             color = Color.White,
@@ -1080,7 +1091,7 @@ fun CatchOrderScreen(
             if (phase == GamePhase.INTRO) {
                 LevelBanner(
                     level = 1,
-                    goal = "初始 ${CATCH_START_LIVES} 条命（上限 ${maxLives}）· 漏接菜 / 黑暗料理 -1 命 · 星星集 3 颗进暴走（暴走只掉菜、越掉越快、分数×2）· 黄焖土豆 +1 命 · 大碗变大 · 风扇减速",
+                    goal = "接住菜，喂饱馋娃娃",
                     accent = game.accent,
                     title = "哐哐开吃",
                     hideTag = true,
@@ -1200,27 +1211,66 @@ private fun CatcherGirl(
             if (sickA > 0f) {
                 drawCircle(Color(0xFF4F9E63).copy(alpha = 0.42f * sickA), 30f * u, Offset(50f * u, 44f * u))
             }
-            // 嘴角饭粒 = 正在连击
+            // 连击饭粒
             if (combo >= 3) {
                 val grain = Color(0xFFFFF6DC)
                 drawCircle(grain, 2.6f * u, Offset(62f * u, 62f * u))
                 drawCircle(grain, 2.1f * u, Offset(68f * u, 58f * u))
                 if (combo >= 6) drawCircle(grain, 2.3f * u, Offset(66f * u, 66f * u))
             }
-            // 头顶星星围着转 = 暴走即将触发
+            // 吃到东西：嘴巴张得老大一口吞下
+            if (chomp > 0.02f) {
+                val mx = 50f
+                val my = 56f
+                val rw = (3.6f + 9.6f * chomp) * u
+                val rh = (2.4f + 8.6f * chomp) * u
+                drawOval(
+                    Color(0xFF6B231C),
+                    topLeft = Offset(mx * u - rw, my * u - rh * 0.88f),
+                    size = Size(rw * 2f, rh * 2f)
+                )
+                // 小舌头
+                drawOval(
+                    Color(0xFFF47A82),
+                    topLeft = Offset(mx * u - rw * 0.48f, my * u + rh * 0.18f),
+                    size = Size(rw * 0.96f, rh * 0.70f)
+                )
+                // 上排小牙
+                drawRect(
+                    Color(0xFFFFF8F0),
+                    topLeft = Offset(mx * u - rw * 0.58f, my * u - rh * 0.88f),
+                    size = Size(rw * 1.16f, rh * 0.30f)
+                )
+                drawOval(
+                    Color(0xFF8A2B24),
+                    topLeft = Offset(mx * u - rw, my * u - rh * 0.88f),
+                    size = Size(rw * 2f, rh * 2f),
+                    style = Stroke(width = 1.4f * u)
+                )
+            }
+            // 星星环绕在娃娃身体周围转圈（集满 3 颗进暴走）
             if (starStreak > 0) {
                 val cx = 50f
-                val cy = 4f
-                val rad = 15f
+                val cy = 53f
+                val rx = 43f
+                val ry = 26f
                 repeat(RAGE_STAR_NEED) { k ->
                     val ang = (orbit * 360f + k * 120f) * PI.toFloat() / 180f
-                    val x = cx + rad * cos(ang)
-                    val y = cy + rad * sin(ang) * 0.5f
+                    val x = cx + rx * cos(ang)
+                    val y = cy + ry * sin(ang)
                     val on = k < starStreak
+                    val front = 0.86f + 0.14f * sin(ang)
+                    if (on) {
+                        drawCircle(
+                            Color(0xFFFFD34D).copy(alpha = 0.32f),
+                            radius = 13f * front * u,
+                            center = Offset(x * u, y * u)
+                        )
+                    }
                     starArt(
                         u,
-                        if (on) Color(0xFFFFD34D) else Color(0x55FFFFFF),
-                        r = if (on) 8.5f else 5f,
+                        if (on) Color(0xFFFFD34D) else Color(0x77FFFFFF),
+                        r = (if (on) 8.6f else 4.4f) * front,
                         cx = x, cy = y
                     )
                 }
@@ -1279,7 +1329,6 @@ private fun BigScore(
     score: Int,
     rage: Boolean,
     popToken: Int,
-    starStreak: Int,
     modifier: Modifier = Modifier
 ) {
     val pop = remember { Animatable(1f) }
@@ -1310,24 +1359,12 @@ private fun BigScore(
         )
         if (rage) {
             Text(
-                "猛猛吃！",
+                "暴走中",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Black,
                 color = Color(0xFFD9351E),
                 style = TextStyle(shadow = Shadow(color = Color.White, blurRadius = 4f, offset = Offset(0f, 1f)))
             )
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                repeat(RAGE_STAR_NEED) { i ->
-                    Box(
-                        Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(if (i < starStreak) Color(0xFFF5C542) else Color(0x55B8860B))
-                    )
-                }
-                Text("连吃星星进暴走", fontSize = 8.5.sp, color = Tokens.InkSoft)
-            }
         }
     }
 }
@@ -1474,9 +1511,16 @@ internal fun EffectPill(text: String, color: Color) {
     )
 }
 
+/** 零食口味：「再喂一轮」保持同一种掉法，「换个零食」才换口味 */
+private fun snackFlavor(v: Int): String = when (v) {
+    1 -> "大份多"
+    2 -> "道具多"
+    else -> "经典"
+}
+
 /**
  * 掉什么：不同菜品分值固定，越到后期高分菜越多、黑暗料理越密；头 12 秒不扔黑暗料理。
- * variant：0 常规 · 1 大份多（换个零食的第一种口味）· 2 惊喜多（大碗/风扇/黄焖土豆都更常见，黑暗料理少一点）
+ * variant：0 经典 · 1 大份多（普通菜少、大份/加急多）· 2 道具多（土豆/星星/大碗/风扇更多、黑暗料理更少）
  * inRage：暴走期间只掉各种菜品（大份/加急权重拉满），不掉星星/土豆/大碗/风扇/黑暗料理
  */
 private fun rollKind(elapsedMs: Int, lives: Int, maxLives: Int, variant: Int, inRage: Boolean = false): Int {
@@ -1501,17 +1545,17 @@ private fun rollKind(elapsedMs: Int, lives: Int, maxLives: Int, variant: Int, in
     fun add(k: Int, v: Float) {
         if (v > 0f) table.add(k to (v * 10f).toInt().coerceAtLeast(1))
     }
-    // 菜品：后期低分菜变少、高分菜变多
-    add(K_DISH, (40f - heat * 26f) * if (variant == 2) 0.8f else 1f)
-    add(K_BIG, (14f + heat * 10f) + if (variant == 1) 8f else 0f + (if (variant == 2) 4f else 0f))
-    add(K_RUSH, (5f + heat * 13f) + if (variant == 1) 6f else 0f + (if (variant == 2) 4f else 0f))
+    // 菜品：后期低分菜变少、高分菜变多；三大口味权重差得明显，换口味能感觉出来
+    add(K_DISH, (40f - heat * 26f) * when (variant) { 1 -> 0.72f; 2 -> 0.86f; else -> 1f })
+    add(K_BIG, (14f + heat * 10f) + (if (variant == 1) 12f else if (variant == 2) 4f else 0f))
+    add(K_RUSH, (5f + heat * 13f) + (if (variant == 1) 10f else if (variant == 2) 4f else 0f))
     // 黄焖土豆：唯一的加命道具。缺命时掉率明显抬高（约 7%），满血时也少量出现（白送 100 分）
-    add(K_POTATO, (if (lives < maxLives) 6.5f else 2.4f) * if (variant == 2) 1.6f else 1f)
-    add(K_STAR, 5f + if (variant == 1) 2f else 0f)
-    add(K_BOWL, 3.6f * if (variant == 2) 1.7f else 1f)
-    add(K_FAN, 3.6f * if (variant == 2) 1.7f else 1f)
+    add(K_POTATO, (if (lives < maxLives) 6.5f else 2.4f) * if (variant == 2) 2.0f else 1f)
+    add(K_STAR, 5f + (if (variant == 2) 4f else if (variant == 1) 1f else 0f))
+    add(K_BOWL, 3.6f * if (variant == 2) 2.2f else 1f)
+    add(K_FAN, 3.6f * if (variant == 2) 2.2f else 1f)
     // 黑暗料理：越到后期越多（二次曲线，最后 30 秒明显变密）
-    if (!early) add(K_DARK, (4f + heat * heat * 16f) * if (variant == 2) 0.7f else 1f)
+    if (!early) add(K_DARK, (4f + heat * heat * 16f) * when (variant) { 1 -> 1.15f; 2 -> 0.6f; else -> 1f })
     var total = 0
     table.forEach { total += it.second }
     var r = Random.nextInt(total)

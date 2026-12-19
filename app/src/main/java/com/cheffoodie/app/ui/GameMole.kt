@@ -175,6 +175,8 @@ fun TapGarlicScreen(
     var runBonusMs by remember { mutableIntStateOf(0) }
     var seedKingPending by remember { mutableStateOf(false) }
     var freezeMs by remember { mutableIntStateOf(0) }
+    // 长香（高级道具）：本局时间到了自动再续 5 秒，只救一次
+    var rescueLeft by remember { mutableIntStateOf(0) }
     // 本局累计的「差一点」数据
     val prevScore = remember { prevScoreIn }
     var comment by remember { mutableStateOf("") }
@@ -269,6 +271,7 @@ fun TapGarlicScreen(
         armedPre = emptySet()
         runBonusMs = if ("ga_bell" in armed) 4_000 else 0
         seedKingPending = "ga_lucky" in armed
+        rescueLeft = if ("ga_incense" in armed) 1 else 0
         freezeMs = 0
         level = 1; score = 0; levelScore = 0; combo = 0; maxCombo = 0
         garlicHit = 0; purpleHit = 0; soloHit = 0; kingHit = 0; clockHit = 0; pepperHit = 0
@@ -327,7 +330,7 @@ fun TapGarlicScreen(
         if (levelScore in 1 until goal) {
             list.add("第 $level 关差 ${goal - levelScore} 分就过了，再来一把")
         }
-        if (maxCombo >= 5) list.add("最长连击 x$maxCombo，再连 5 下切菜声还能更快")
+        if (maxCombo >= 5) list.add("最长连击 x$maxCombo，手速还能更快")
         hints = list
     }
 
@@ -338,15 +341,15 @@ fun TapGarlicScreen(
         onBack()
     }
 
-    /** 搭子点头了：时间补回来接着拍，洞里的东西清空不算漏 */
+    /** 搭子点头了：时间补到 5 秒接着拍（与高级道具「长香」同效果），洞里清空不算漏 */
     fun revive() {
-        leftMs = 15_000
+        leftMs = 5_000
         holes = List(9) { Hole(0, 0) }
         stampAt = List(9) { 0 }
         stampText = List(9) { "" }
         hitKind = List(9) { 0 }
         hitAt = List(9) { 0 }
-        dollTalk("满血复活！")
+        dollTalk("搭子来救场！")
         phase = GamePhase.PLAY
     }
 
@@ -373,16 +376,28 @@ fun TapGarlicScreen(
         Sound.play(Sound.Cue.CLEAR, force = soundOn)
     }
 
-    // 倒计时（酸梅汤冻结时先走冻结时间）
+    // 倒计时（酸梅汤冻结时先走冻结时间；长香在时间到点自动续 5 秒，只救一次）
     LaunchedEffect(phase, level, runId) {
         if (phase != GamePhase.PLAY) return@LaunchedEffect
-        while (leftMs > 0 && phase == GamePhase.PLAY) {
+        while (phase == GamePhase.PLAY) {
             delay(100)
             if (freezeMs > 0) freezeMs = (freezeMs - 100).coerceAtLeast(0)
             else leftMs = (leftMs - 100).coerceAtLeast(0)
-        }
-        if (phase == GamePhase.PLAY && leftMs <= 0) {
-            if (levelScore >= moleConfig(level).second) passLevel() else finish()
+            if (leftMs <= 0) {
+                if (levelScore >= moleConfig(level).second) {
+                    passLevel()
+                    break
+                }
+                if (rescueLeft > 0) {
+                    rescueLeft -= 1
+                    leftMs = 5_000
+                    dollTalk("长香续上了！")
+                    Sound.play(Sound.Cue.ITEM, force = soundOn)
+                } else {
+                    finish()
+                    break
+                }
+            }
         }
     }
 
@@ -490,7 +505,7 @@ fun TapGarlicScreen(
                     }
                     H_KING -> {
                         kingHit += 1
-                        dollTalk("蒜你狠！全场抖三抖")
+                        dollTalk("蒜你狠！")
                         quakeToken += 1
                         Sound.play(Sound.Cue.GOLD, force = soundOn)
                         Sound.playGarlic(force = soundOn, pitch = 0.78f)
@@ -503,14 +518,14 @@ fun TapGarlicScreen(
                 // 每 5 连：切菜声加速一档
                 if (combo % 5 == 0) {
                     Sound.playChop(force = soundOn, step = (combo / 5 - 1).coerceIn(0, 4))
-                    dollTalk("连击 x$combo！后厨加速")
+                    dollTalk("连击 x$combo！")
                 }
-                if (combo >= 10 && combo % 5 == 0) dollTalk("连击 x$combo！蒜头提前冒头")
+                
             }
             H_CLOCK -> {
                 clockHit += 1
                 leftMs += 5000
-                dollTalk("闹钟！+5 秒")
+                dollTalk("闹钟！")
                 stampText = stampText.toMutableList().also { it[i] = "+5s" }
                 Sound.play(Sound.Cue.ITEM, force = soundOn)
             }
@@ -664,7 +679,7 @@ fun TapGarlicScreen(
             if (phase == GamePhase.INTRO) {
                 LevelBanner(
                     level = 1,
-                    goal = "白蒜 +10 · 紫皮 +30 · 独头 +50 · 金蒜 +100 · 辣椒 -20 · 闹钟 +5s",
+                    goal = "看见蒜就拍！",
                     accent = game.accent,
                     title = "拍它！",
                     startLabel = "抡起小手",
@@ -701,7 +716,7 @@ fun TapGarlicScreen(
             )
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
                 Text(
-                    "疯狂加时！拍中 +5 分 再 +0.5 秒",
+                    "疯狂加时！",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Black,
                     fontStyle = FontStyle.Italic,

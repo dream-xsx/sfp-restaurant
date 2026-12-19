@@ -32,7 +32,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -132,21 +134,25 @@ val ARCADE_ITEMS: List<ArcadeItem> = listOf(
     ArcadeItem("mg_lucky", "merge", "锦鲤砧板", "开局前用：开局白送一只鸡腿（4 级），起手更快", "it_mg_lucky", ItemTiming.PRE, 3),
     ArcadeItem("mg_sweep", "merge", "清盘小铲", "局中用：铲掉场上一块最低级食材，腾一格", "it_mg_sweep", ItemTiming.IN, 1),
     ArcadeItem("mg_ext", "merge", "双拼铲", "局中用：立刻多 2 次撤销", "it_mg_ext", ItemTiming.IN, 1),
+    ArcadeItem("mg_ruyi", "merge", "如意漏勺", "局中用：点场上任意一块食材，直接捞走（消除一格）", "it_mg_ruyi", ItemTiming.IN, 3),
     // —— 拍蒜 ——
     ArcadeItem("ga_bell", "mole", "铜铃", "开局前用：本局每关多 4 秒", "it_ga_bell", ItemTiming.PRE, 2),
     ArcadeItem("ga_lucky", "mole", "金蒜种子", "开局前用：本局必出一次「蒜你狠」金蒜", "it_ga_lucky", ItemTiming.PRE, 3),
     ArcadeItem("ga_sweep", "mole", "桃木拍", "局中用：拍扁场上所有辣椒，不扣分不断连击", "it_ga_sweep", ItemTiming.IN, 1),
     ArcadeItem("ga_tea", "mole", "冰镇酸梅汤", "局中用：暂停倒计时 4 秒", "it_ga_tea", ItemTiming.IN, 2),
+    ArcadeItem("ga_incense", "mole", "长香", "开局前用：本局时间到了自动再续 5 秒，只救一次", "it_ga_incense", ItemTiming.PRE, 3),
     // —— 记菜单 ——
     ArcadeItem("mm_glasses", "memory", "老花镜", "开局前用：每关开局先亮一遍牌面 1.5 秒", "it_mm_glasses", ItemTiming.PRE, 2),
     ArcadeItem("mm_tea", "memory", "温茶", "开局前用：本局每关客人耐心多 8 秒", "it_mm_tea", ItemTiming.PRE, 2),
     ArcadeItem("mm_note", "memory", "小抄", "局中用：自动翻对一组，白送一对", "it_mm_note", ItemTiming.IN, 2),
     ArcadeItem("mm_hush", "memory", "沙漏", "局中用：暂停客人耐心倒计时 5 秒", "it_mm_hush", ItemTiming.IN, 1),
+    ArcadeItem("mm_refill", "memory", "续壶茶", "开局前用：客人耐心用光时自动再等 5 秒，只救一次", "it_mm_refill", ItemTiming.PRE, 3),
     // —— 哐哐吃 ——
     ArcadeItem("ct_soup", "catch", "开胃汤", "开局前用：本局所有掉落慢 15%", "it_ct_soup", ItemTiming.PRE, 2),
     ArcadeItem("ct_heart", "catch", "加命煎蛋", "开局前用：本局初始多 1 条命（上限 5）", "it_ct_heart", ItemTiming.PRE, 3),
     ArcadeItem("ct_bowl", "catch", "超级大碗", "局中用：立刻变大 8 秒", "it_ct_bowl", ItemTiming.IN, 1),
-    ArcadeItem("ct_magnet", "catch", "吸菜勺", "局中用：3 秒内自动接住所有掉落", "it_ct_magnet", ItemTiming.IN, 2)
+    ArcadeItem("ct_magnet", "catch", "吸菜勺", "局中用：3 秒内自动接住所有掉落", "it_ct_magnet", ItemTiming.IN, 2),
+    ArcadeItem("ct_revive", "catch", "回魂汤", "开局前用：命用光时自动复活并加 1 条命，只救一次", "it_ct_revive", ItemTiming.PRE, 3)
 )
 
 fun arcadeItem(id: String): ArcadeItem? = ARCADE_ITEMS.firstOrNull { it.id == id }
@@ -603,16 +609,18 @@ fun todayDateKey(): String =
  * 大厅顶部：四个游戏共用的「今日进度」。
  * 10% 水电 · 30% 温饱 · 50% 盈利 · 100% 大赚特赚；每到一个节点老板送消耗性道具（1-3 个，越强越少）。
  * 进度条刻度与文字分两层画：标签在条下方，不会再被 14dp 的条裁掉。
+ * 默认折叠（只露标题 + 细条 + 百分比），点标题展开才看节点、老板碎碎念与下一节点奖励。
  */
 @Composable
-fun DailyRevenueCard(revenue: Int, nodes: Int, modifier: Modifier = Modifier) {
+fun DailyRevenueCard(
+    revenue: Int,
+    nodes: Int,
+    expanded: Boolean = false,
+    onToggle: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
     val frac = (revenue.toFloat() / DAILY_TARGET).coerceIn(0f, 1f)
     val pct = ((revenue.toLong() * 100) / DAILY_TARGET).toInt().coerceIn(0, 100)
-    val pulse by rememberInfiniteTransition(label = "rev").animateFloat(
-        initialValue = 0.6f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-        label = "rv"
-    )
     val nextNode = (nodes + 1).coerceAtMost(DAILY_NODES)
     val nextNeed = (nodeRevenue(nextNode) - revenue).coerceAtLeast(0)
     val key = todayDateKey()
@@ -622,13 +630,62 @@ fun DailyRevenueCard(revenue: Int, nodes: Int, modifier: Modifier = Modifier) {
             .clip(RoundedCornerShape(Tokens.RCard))
             .background(Brush.verticalGradient(listOf(Color(0xFFFFF2DC), Color(0xFFFFE7C9))))
             .border(1.dp, Color(0xFFF0CFA2), RoundedCornerShape(Tokens.RCard))
-            .padding(14.dp)
+            .padding(horizontal = 14.dp, vertical = if (expanded) 14.dp else 11.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .then(if (onToggle != null) Modifier.clickable { onToggle() } else Modifier)
+                .padding(vertical = 1.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text("今日进度", fontSize = 14.sp, fontWeight = FontWeight.Black, color = Tokens.Ink)
+            Spacer(Modifier.width(8.dp))
+            Text("$pct%", fontSize = 18.sp, fontWeight = FontWeight.Black, color = Tokens.TomatoDeep)
+            if (expanded) {
+                Text("  $revenue / $DAILY_TARGET", fontSize = 11.sp, color = Tokens.InkFaint)
+            }
             Spacer(Modifier.weight(1f))
-            Text("$pct%", fontSize = 20.sp, fontWeight = FontWeight.Black, color = Tokens.TomatoDeep)
-            Text("  $revenue / $DAILY_TARGET", fontSize = 11.sp, color = Tokens.InkFaint)
+            if (onToggle != null) {
+                Text(
+                    if (expanded) "收起 ▴" else "展开 ▾",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Tokens.InkSoft
+                )
+            }
+        }
+        if (!expanded) {
+            // 折叠态：只留一条细进度 + 四个小刻度，一眼知道推到哪了
+            Spacer(Modifier.height(7.dp))
+            androidx.compose.foundation.layout.BoxWithConstraints(
+                Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.7f))
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(frac)
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Brush.horizontalGradient(listOf(Color(0xFFFFC24D), Color(0xFFFF8A3D), Tokens.Tomato)))
+                )
+                val w = maxWidth
+                NODE_PCT.forEach { p ->
+                    val reached = revenue.toLong() * 100 >= p.toLong() * DAILY_TARGET
+                    Box(
+                        Modifier
+                            .offset(x = w * (p / 100f) - 0.5.dp)
+                            .width(1.5.dp)
+                            .height(8.dp)
+                            .background(if (reached) Color.White.copy(alpha = 0.95f) else Color(0xFFD8BFA3))
+                    )
+                }
+            }
+            return@Column
         }
         Spacer(Modifier.height(8.dp))
         // 进度条 + 四个节点刻度
@@ -793,7 +850,7 @@ fun PreItemPicker(
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         if (list.isEmpty()) {
             Text(
-                "开局前道具：暂无（打今日进度节点，老板会发）",
+                "开局前道具：暂无",
                 fontSize = 10.5.sp,
                 color = Tokens.InkFaint,
                 modifier = Modifier.fillMaxWidth(),
@@ -837,26 +894,57 @@ fun PreItemPicker(
     }
 }
 
-/** 大厅道具背包：按游戏列出所有消耗性道具库存 */
+/** 大厅道具背包：默认折叠，点开才看库存；道具胶囊可点，点一下显示它的效果 */
 @Composable
-fun ItemBagCard(counts: Map<String, Int>, modifier: Modifier = Modifier) {
+fun ItemBagCard(
+    counts: Map<String, Int>,
+    expanded: Boolean = false,
+    onToggle: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
     val owned = ARCADE_ITEMS.filter { (counts[it.id] ?: 0) > 0 }
+    val total = owned.sumOf { counts[it.id] ?: 0 }
+    var detailId by remember { mutableStateOf<String?>(null) }
     Column(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(Tokens.RCard))
             .background(Brush.linearGradient(listOf(Tokens.SurfaceWarm, Tokens.SurfaceDeep)))
-            .padding(14.dp)
+            .padding(horizontal = 14.dp, vertical = if (expanded) 14.dp else 11.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .then(if (onToggle != null) Modifier.clickable { onToggle() } else Modifier)
+                .padding(vertical = 1.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text("道具背包", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (total > 0) "$total 件" else "空",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (total > 0) Tokens.Tomato else Tokens.InkFaint
+            )
             Spacer(Modifier.weight(1f))
-            Text("消耗品 · 用完即止", fontSize = 10.sp, color = Tokens.InkFaint)
+            if (onToggle != null) {
+                Text(
+                    if (expanded) "收起 ▴" else "展开 ▾",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Tokens.InkSoft
+                )
+            }
         }
+        if (!expanded) return@Column
+        Spacer(Modifier.height(4.dp))
+        Text("消耗品 · 用完即止 · 点道具看效果", fontSize = 9.5.sp, color = Tokens.InkFaint)
         Spacer(Modifier.height(8.dp))
         if (owned.isEmpty()) {
             Text(
-                "还没有道具。推今日进度到节点，老板会送开局前 / 局内用的消耗性道具（每个游戏不一样，每天轮换）。",
+                "还没有道具。推今日进度到节点，老板会送开局前 / 局内用的道具。",
                 fontSize = 11.sp,
                 color = Tokens.InkSoft,
                 lineHeight = 15.sp
@@ -877,25 +965,49 @@ fun ItemBagCard(counts: Map<String, Int>, modifier: Modifier = Modifier) {
                         Spacer(Modifier.height(3.dp))
                         list.chunked(4).forEach { line ->
                             Row(
-                                Modifier.padding(bottom = 4.dp),
+                                Modifier.fillMaxWidth().padding(bottom = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 line.forEach { it2 ->
                                     val c = counts[it2.id] ?: 0
+                                    val opened = detailId == it2.id
                                     Row(
                                         Modifier
                                             .clip(RoundedCornerShape(50))
-                                            .background(Color.White.copy(alpha = 0.8f))
+                                            .background(if (opened) Color(0xFFFFE9C2) else Color.White.copy(alpha = 0.8f))
+                                            .clickable { detailId = if (opened) null else it2.id }
                                             .padding(horizontal = 5.dp, vertical = 2.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         ItemIcon(it2, 18.dp)
                                         Spacer(Modifier.width(3.dp))
-                                        Text("${it2.name}×$c", fontSize = 9.sp, color = Tokens.Ink, maxLines = 1, softWrap = false)
+                                        Text(
+                                            "${it2.name}×$c",
+                                            fontSize = 9.sp,
+                                            color = Tokens.Ink,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
                                     }
                                 }
                             }
+                        }
+                        // 点中的道具：在它所属游戏下面展开效果说明
+                        val sel = detailId?.let { arcadeItem(it) }?.takeIf { it.gameId == gid }
+                        if (sel != null) {
+                            Text(
+                                "${sel.name}：${sel.desc}",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF7A4A12),
+                                lineHeight = 14.sp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(Color(0xFFFFF3D9))
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                            )
                         }
                     }
                 }

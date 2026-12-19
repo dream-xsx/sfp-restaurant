@@ -78,6 +78,9 @@ fun ArcadeHubScreen(vm: AppViewModel) {
     val bests = vm.arcadeBest
     val levels = vm.arcadeBestLevel
     val board = vm.arcadeBoard
+    // 进度与背包默认折叠，点标题才展开
+    var revOpen by remember { mutableStateOf(false) }
+    var bagOpen by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(Tokens.Cream)) {
         AppTopBar(
@@ -91,10 +94,19 @@ fun ArcadeHubScreen(vm: AppViewModel) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
         ) {
-            // 老板的「今日营业额」：四个游戏共用一条进度条
-            DailyRevenueCard(revenue = vm.dailyRevenue, nodes = vm.dailyNodes)
-            Spacer(Modifier.height(12.dp))
-            ItemBagCard(counts = vm.arcadeItems)
+            // 老板的「今日营业额」：四个游戏共用一条进度条（默认折叠）
+            DailyRevenueCard(
+                revenue = vm.dailyRevenue,
+                nodes = vm.dailyNodes,
+                expanded = revOpen,
+                onToggle = { revOpen = !revOpen }
+            )
+            Spacer(Modifier.height(10.dp))
+            ItemBagCard(
+                counts = vm.arcadeItems,
+                expanded = bagOpen,
+                onToggle = { bagOpen = !bagOpen }
+            )
             Spacer(Modifier.height(12.dp))
             GameBoard(board = board, myName = vm.myName)
             Spacer(Modifier.height(14.dp))

@@ -2,7 +2,7 @@ package com.cheffoodie.app.ui
 
 import com.cheffoodie.app.R
 
-/** 由 .art/gen_sprite.py 自动生成，勿手改。共 97 项。 */
+/** 由 .art/gen_sprite.py 自动生成，勿手改。共 101 项。 */
 internal val SPRITE_IDS: Map<String, Int> = mapOf(
     "abalone" to R.drawable.ga_abalone,
     "cardback" to R.drawable.na_cardback,
@@ -45,18 +45,22 @@ internal val SPRITE_IDS: Map<String, Int> = mapOf(
     "it_ct_bowl" to R.drawable.it_ct_bowl,
     "it_ct_heart" to R.drawable.it_ct_heart,
     "it_ct_magnet" to R.drawable.it_ct_magnet,
+    "it_ct_revive" to R.drawable.it_ct_revive,
     "it_ct_soup" to R.drawable.it_ct_soup,
     "it_ga_bell" to R.drawable.it_ga_bell,
+    "it_ga_incense" to R.drawable.it_ga_incense,
     "it_ga_lucky" to R.drawable.it_ga_lucky,
     "it_ga_sweep" to R.drawable.it_ga_sweep,
     "it_ga_tea" to R.drawable.it_ga_tea,
     "it_mg_clock" to R.drawable.it_mg_clock,
     "it_mg_ext" to R.drawable.it_mg_ext,
     "it_mg_lucky" to R.drawable.it_mg_lucky,
+    "it_mg_ruyi" to R.drawable.it_mg_ruyi,
     "it_mg_sweep" to R.drawable.it_mg_sweep,
     "it_mm_glasses" to R.drawable.it_mm_glasses,
     "it_mm_hush" to R.drawable.it_mm_hush,
     "it_mm_note" to R.drawable.it_mm_note,
+    "it_mm_refill" to R.drawable.it_mm_refill,
     "it_mm_tea" to R.drawable.it_mm_tea,
     "mark_merge" to R.drawable.na_mark_merge,
     "mg_abalone" to R.drawable.mg_abalone,

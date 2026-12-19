@@ -223,6 +223,8 @@ fun MergePotScreen(
     var undoBoard by remember { mutableStateOf<IntArray?>(null) }
     var undoScore by remember { mutableIntStateOf(0) }
     var undoTime by remember { mutableIntStateOf(0) }
+    // 如意漏勺：选中后点棋盘上任意一块食材把它捞走
+    var eraseMode by remember { mutableStateOf(false) }
     // 本局的结算提示要用开局前的上一局分数
     val prevScore = remember { prevScoreIn }
     var comment by remember { mutableStateOf("") }
@@ -258,6 +260,7 @@ fun MergePotScreen(
         leftMs = runTotalMs
         undoLeft = 1
         undoBoard = null
+        eraseMode = false
         mergeCount = 0
         timePopText = ""
         if (assist.state == "ok") assist.consume()
@@ -278,6 +281,7 @@ fun MergePotScreen(
     fun finish(stuckBoard: Boolean = false) {
         if (phase == GamePhase.OVER) return
         phase = GamePhase.OVER
+        eraseMode = false
         Sound.stopAmbient()
         Sound.play(Sound.Cue.COVER, force = soundOn)
         isNew = onRunOver(score, 1)
@@ -304,12 +308,14 @@ fun MergePotScreen(
         onBack()
     }
 
-    /** 搭子点头了：把里头最小的四样舀出来，盘面又能转了；时间用光则补 15 秒 */
+    /** 搭子点头了：替你把一块食材捞走（优先最低级，腾出格子）；时间用光则补 15 秒 */
     fun revive() {
         val b = board.copyOf()
-        b.indices.filter { b[it] > 0 }.sortedBy { b[it] }.take(4).forEach { b[it] = 0 }
+        val minLv = b.filter { it > 0 }.minOrNull()
+        if (minLv != null) b[b.indexOf(minLv)] = 0
         board = b
         if (leftMs <= 0) leftMs = 15_000
+        eraseMode = false
         burstLevel = 0
         mergeFx = emptyList()
         chainPop = 0
@@ -405,7 +411,33 @@ fun MergePotScreen(
                 undoLeft += 2
                 Sound.play(Sound.Cue.ITEM, force = soundOn)
             }
+            "mg_ruyi" -> {
+                if (eraseMode) {
+                    eraseMode = false
+                    return
+                }
+                if ((itemCounts[item.id] ?: 0) <= 0) return
+                eraseMode = true
+                Sound.play(Sound.Cue.ITEM, force = soundOn)
+            }
         }
+    }
+
+    /** 如意漏勺落点：把点中的那块食材直接捞走（真正消除时才扣道具） */
+    fun eraseAt(idx: Int) {
+        if (phase != GamePhase.PLAY || !eraseMode) return
+        if (board.getOrNull(idx)?.let { it > 0 } != true) return
+        if (!onConsumeItem("mg_ruyi")) {
+            eraseMode = false
+            return
+        }
+        val b = board.copyOf()
+        b[idx] = 0
+        board = b
+        eraseMode = false
+        mergeFx = emptyList()
+        chainPop = 0
+        Sound.play(Sound.Cue.POP, force = soundOn)
     }
 
     fun undo() {
@@ -547,14 +579,36 @@ fun MergePotScreen(
             }
             if (phase == GamePhase.PLAY || phase == GamePhase.OVER) {
                 Box(Modifier.weight(1f)) {
-                    PotBoard(board = board, fx = mergeFx, enabled = phase == GamePhase.PLAY, modifier = Modifier.fillMaxSize()) { play(it) }
+                    PotBoard(
+                        board = board,
+                        fx = mergeFx,
+                        enabled = phase == GamePhase.PLAY,
+                        pickMode = eraseMode,
+                        modifier = Modifier.fillMaxSize(),
+                        onDir = { play(it) },
+                        onPick = { eraseAt(it) }
+                    )
                     if (burstLevel > 0) MergeBurst(level = burstLevel, token = burstToken, accent = game.accent, bonus = burstBonus)
+                    if (eraseMode && phase == GamePhase.PLAY) {
+                        Text(
+                            "🍲 如意漏勺：点一块食材捞走",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 8.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xFFB8860B).copy(alpha = 0.92f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
             if (phase == GamePhase.INTRO) {
                 LevelBanner(
                     level = 1,
-                    goal = "1 分钟起手 · 合一个加一点时间，越高级加得越多 · 合出大龙虾额外 +$LOBSTER_BONUS",
+                    goal = "凑条大龙虾！",
                     accent = game.accent,
                     title = "凑条大龙虾？",
                     startLabel = "开合！",
@@ -602,8 +656,10 @@ private fun PotBoard(
     board: IntArray,
     fx: List<MergeFx>,
     enabled: Boolean,
+    pickMode: Boolean = false,
     modifier: Modifier = Modifier,
-    onDir: (Int) -> Unit
+    onDir: (Int) -> Unit,
+    onPick: (Int) -> Unit = {}
 ) {
     var drag by remember { mutableStateOf(Offset.Zero) }
     Box(modifier.padding(top = 2.dp), contentAlignment = Alignment.Center) {
@@ -617,7 +673,7 @@ private fun PotBoard(
                 )
                 .padding(9.dp)
                 .then(
-                    if (enabled) Modifier.pointerInput(enabled) {
+                    if (enabled && !pickMode) Modifier.pointerInput(enabled) {
                         detectDragGestures(
                             onDragStart = { drag = Offset.Zero },
                             onDrag = { _, d -> drag += d },
@@ -642,8 +698,9 @@ private fun PotBoard(
                         PotCell(
                             level = board[idx],
                             fx = fx.firstOrNull { it.cell == idx },
+                            pickable = pickMode && enabled,
                             modifier = Modifier.weight(1f)
-                        )
+                        ) { if (pickMode) onPick(idx) }
                     }
                 }
             }
@@ -652,7 +709,13 @@ private fun PotBoard(
 }
 
 @Composable
-private fun PotCell(level: Int, fx: MergeFx? = null, modifier: Modifier = Modifier) {
+private fun PotCell(
+    level: Int,
+    fx: MergeFx? = null,
+    pickable: Boolean = false,
+    modifier: Modifier = Modifier,
+    onPick: () -> Unit = {}
+) {
     val p = remember { Animatable(1f) }
     LaunchedEffect(fx?.token) {
         if (fx != null) {
@@ -675,12 +738,20 @@ private fun PotCell(level: Int, fx: MergeFx? = null, modifier: Modifier = Modifi
         level >= 8 -> Color(0xFF3E3230)
         else -> Color(0xFFFBF1E4)
     }
+    val hi = pickable && level > 0
     Box(
         modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(13.dp))
             .background(bg)
-            .then(if (level == 0) Modifier.border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(13.dp)) else Modifier),
+            .then(
+                when {
+                    hi -> Modifier.border(2.dp, Color(0xFFFFD75E), RoundedCornerShape(13.dp))
+                    level == 0 -> Modifier.border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(13.dp))
+                    else -> Modifier
+                }
+            )
+            .then(if (hi) Modifier.clickable { onPick() } else Modifier),
         contentAlignment = Alignment.Center
     ) {
         if (level > 0) {
@@ -746,7 +817,7 @@ private fun MergeChainSheet(game: ArcadeGame, currentTop: Int, onClose: () -> Un
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            "两个一样的碰在一起就升一级，9 级就是「大龙虾」，合出来额外 +$LOBSTER_BONUS 分",
+            "两个一样的碰一起就升一级，9 级是大龙虾",
             fontSize = 11.5.sp, color = Tokens.InkSoft
         )
         Spacer(Modifier.height(10.dp))

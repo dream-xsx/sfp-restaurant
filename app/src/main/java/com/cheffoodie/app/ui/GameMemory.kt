@@ -141,6 +141,8 @@ fun MenuMemoryScreen(
     var armedPre by remember { mutableStateOf(setOf<String>()) }
     var runBonusMs by remember { mutableIntStateOf(0) }
     var runPeekMs by remember { mutableIntStateOf(0) }
+    // 续壶茶（高级道具）：本局客人耐心用光时自动再等 5 秒，只救一次
+    var rescueLeft by remember { mutableIntStateOf(0) }
     var peekAll by remember { mutableStateOf(false) }
     var freezeMs by remember { mutableIntStateOf(0) }
     var moves by remember { mutableIntStateOf(0) }
@@ -252,6 +254,7 @@ fun MenuMemoryScreen(
         armedPre = emptySet()
         runBonusMs = if ("mm_tea" in armed) 8_000 else 0
         runPeekMs = if ("mm_glasses" in armed) 1_500 else 0
+        rescueLeft = if ("mm_refill" in armed) 1 else 0
         level = 1
         score = 0
         isNew = false
@@ -304,11 +307,11 @@ fun MenuMemoryScreen(
         onBack()
     }
 
-    /** 搭子点头了：这一关的牌原样留着，补一段时间接着记 */
+    /** 搭子点头了：这一关的牌原样留着，再等 5 秒接着记（与高级道具「续壶茶」同效果） */
     fun revive() {
-        leftMs = (memoryConfig(level).second * 600 + runBonusMs).coerceAtLeast(12_000)
+        leftMs = 5_000
         timedOut = false
-        guestSay = "老板说他马上就好！"
+        guestSay = "搭子来救场，马上就好！"
         phase = GamePhase.PLAY
         runId += 1
         Sound.startAmbient(force = soundOn)
@@ -332,17 +335,25 @@ fun MenuMemoryScreen(
         }
     }
 
-    // 计时（沙漏冻结时先走冻结时间）
+    // 计时（沙漏冻结时先走冻结时间；续壶茶在耐心用光时自动再等 5 秒，只救一次）
     LaunchedEffect(runId, phase) {
         if (phase != GamePhase.PLAY) return@LaunchedEffect
-        while (phase == GamePhase.PLAY && leftMs > 0) {
+        while (phase == GamePhase.PLAY) {
             delay(100)
             if (freezeMs > 0) freezeMs = (freezeMs - 100).coerceAtLeast(0)
             else leftMs = (leftMs - 100).coerceAtLeast(0)
-        }
-        if (phase == GamePhase.PLAY && leftMs <= 0) {
-            edgeFlashToken += 1
-            finish(timeout = true)
+            if (leftMs <= 0) {
+                if (rescueLeft > 0) {
+                    rescueLeft -= 1
+                    leftMs = 5_000
+                    guestSay = "（续了壶热茶，客人又坐下了）"
+                    Sound.play(Sound.Cue.ITEM, force = soundOn)
+                } else {
+                    edgeFlashToken += 1
+                    finish(timeout = true)
+                    break
+                }
+            }
         }
     }
     LowTimeTicker(leftMs = leftMs, soundOn = soundOn, thresholdMs = 8000)
@@ -563,15 +574,6 @@ fun MenuMemoryScreen(
                         }
                     }
                     Spacer(Modifier.height(6.dp))
-                    if (hiddenPos >= 0 && hiddenPos !in matched && !hiddenAutoOpen) {
-                        Text(
-                            "✨ 桌面多了一张「今日隐藏菜」彩蛋牌 · 翻到 +$HIDDEN_BONUS 分",
-                            fontSize = 10.sp,
-                            color = Color(0xFF9A5B12),
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(Modifier.height(2.dp))
-                    }
                     if (peekAll) {
                         Text(
                             "老花镜：先看一眼牌面…",
@@ -597,7 +599,7 @@ fun MenuMemoryScreen(
             if (phase == GamePhase.INTRO) {
                 LevelBanner(
                     level = 1,
-                    goal = "${memoryConfig(1).first} 对菜牌 · 翻对菜名划掉 · 客人等得花都谢了会走人",
+                    goal = "记住客人点的菜，翻成对",
                     accent = game.accent,
                     title = "老板，点菜！",
                     startLabel = "亮牌吧",
