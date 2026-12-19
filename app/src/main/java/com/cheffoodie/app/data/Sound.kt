@@ -46,13 +46,13 @@ object Sound {
     private fun styleFor(s: Scene): Style? = when (s) {
         Scene.HOME -> null
         // 合成大龙虾：暖而圆润的「啵」，略沉一点，像砂锅里的咕嘟
-        Scene.MERGE -> Style(0.93f, 0.34f, 0.95f, 0f)
-        // 拍蒜：木杵闷响，更低更厚，带点木头共鸣
-        Scene.MOLE -> Style(0.82f, 0.46f, 1.02f, 0f)
-        // 记菜单：干净清亮的小铃铛/翻纸声
-        Scene.MEMORY -> Style(1.16f, 1f, 0.88f, 0.14f)
+        Scene.MERGE -> Style(0.92f, 0.30f, 0.80f, 0f)
+        // 拍蒜：木杵闷响，压得更低更厚、低通更重、整场景音量收一档（不再偏大偏尖锐）
+        Scene.MOLE -> Style(0.78f, 0.28f, 0.70f, 0f)
+        // 记菜单：干净清亮的小铃铛/翻纸声，但不过亮
+        Scene.MEMORY -> Style(1.10f, 0.85f, 0.74f, 0.10f)
         // 哐哐吃：脆生生、带一点弹性的气泡回声
-        Scene.CATCH -> Style(1.30f, 1f, 0.92f, 0.30f)
+        Scene.CATCH -> Style(1.24f, 0.92f, 0.78f, 0.22f)
     }
 
     @Synchronized
@@ -63,11 +63,42 @@ object Sound {
         }
     }
 
+    /** 场景专属音色：同一套厨房拟声库，各游戏把关键 cue 换成更贴主题的质感 */
+    private fun renderScene(cue: Cue, s: Scene): ShortArray = when (s) {
+        Scene.MERGE -> when (cue) {
+            // 合成大龙虾：火锅咕嘟的圆「啵」+ 木勺轻刮砂锅
+            Cue.POP -> join(sweep(180.0, 520.0, 165, 0.38, 9.0), tone(760.0, 60, 0.10, 24.0))
+            Cue.WOOD -> join(tone(420.0, 60, 0.30, 30.0), noise(40, 0.11, 34.0, 900.0, seed = 22, lp = 0.65))
+            Cue.ITEM -> join(sweep(300.0, 700.0, 150, 0.34, 9.0), tone(880.0, 90, 0.22, 14.0))
+            else -> render(cue)
+        }
+        Scene.MOLE -> when (cue) {
+            // 拍蒜：厚木砧板的闷响，把高频毛刺滤掉
+            Cue.WOOD -> join(tone(300.0, 75, 0.30, 26.0), noise(55, 0.13, 28.0, 800.0, seed = 23, lp = 0.72))
+            Cue.ITEM -> join(tone(520.0, 90, 0.24, 12.0), tone(760.0, 160, 0.20, 7.0))
+            else -> render(cue)
+        }
+        Scene.MEMORY -> when (cue) {
+            // 记菜单：翻牌是纸片「沙」的一声 + 小铃，得分是轻脆小叮
+            Cue.WOOD, Cue.FLIP -> join(noise(60, 0.15, 30.0, 1400.0, seed = 31, lp = 0.16), tone(1320.0, 45, 0.10, 30.0))
+            Cue.POP -> join(tone(1174.7, 90, 0.24, 11.0), tone(1568.0, 260, 0.20, 5.0))
+            Cue.ITEM -> join(tone(880.0, 90, 0.22, 11.0), tone(1318.5, 200, 0.20, 5.5))
+            else -> render(cue)
+        }
+        Scene.CATCH -> when (cue) {
+            // 哐哐吃：咬一口的脆响 + 气泡
+            Cue.POP -> join(noise(45, 0.16, 36.0, 1800.0, seed = 41, lp = 0.32), sweep(340.0, 820.0, 130, 0.30, 11.0))
+            Cue.WOOD -> join(tone(560.0, 48, 0.26, 34.0), tone(1040.0, 40, 0.08, 46.0))
+            else -> render(cue)
+        }
+        Scene.HOME -> render(cue)
+    }
+
     private val shapedCache = HashMap<Cue, ShortArray>()
 
     @Synchronized
     private fun shaped(cue: Cue): ShortArray = shapedCache.getOrPut(cue) {
-        val pcm = cache.getOrPut(cue) { render(cue) }
+        val pcm = renderScene(cue, scene)
         val st = styleFor(scene)
         if (st == null) pcm else shape(pcm, st)
     }
@@ -269,13 +300,18 @@ object Sound {
         )
     }
 
-    /** 拍蒜：木杵捣蒜闷响 + 短「嗷」，pitch 由蒜的种类决定（0.75~1.45） */
+    /**
+     * 拍蒜：厚木杵压蒜的闷响 + 短「嗷」。
+     * 之前噪声 0.42 + 基音 0.55 + 430Hz 上滑在手机上偏大偏尖锐；现在整体压低、
+     * 噪声更暗（lp 0.68）、上滑起点更低、去掉高频「啵」头，只留沉沉一声「啪」。
+     * pitch 由蒜的种类决定（0.75~1.45）。
+     */
     private fun garlicPcm(bucket: Int): ShortArray = garlicCache.getOrPut(bucket) {
         val p = bucket / 100.0
         join(
-            noise(85, 0.42, 26.0, 1000.0, seed = bucket, lp = 0.5),
-            tone(150.0 * p, 130, 0.55, 13.0),
-            sweep(430.0 * p, 260.0 * p, 190, 0.34, 6.5)
+            noise(95, 0.24, 22.0, 800.0, seed = bucket, lp = 0.68),
+            tone(116.0 * p, 140, 0.40, 11.0),
+            sweep(330.0 * p, 200.0 * p, 170, 0.20, 7.0)
         )
     }
 
@@ -379,25 +415,61 @@ object Sound {
     // —— 极轻的厨房环境底噪：油锅远处滋啦，音量压得很低 ——
 
     private var ambientTrack: AudioTrack? = null
+    private val ambientCache = HashMap<Scene, ShortArray>()
 
-    private fun ambientPcm(): ShortArray {
+    /** 厨房底噪按场景换质感：火锅咕嘟 / 闷厨房 / 大堂轻响 / 油锅滋啦，外加偶尔的小点缀 */
+    private fun ambientPcm(s: Scene): ShortArray = ambientCache.getOrPut(s) {
         val n = RATE * 3 // 3 秒一循环
         val out = ShortArray(n)
-        val rnd = Random(99)
+        val rnd = Random(99 + s.ordinal * 17)
         var prev = 0.0
+        val smooth = when (s) {
+            Scene.MERGE -> 0.10
+            Scene.MOLE -> 0.17
+            Scene.MEMORY -> 0.32
+            else -> 0.22
+        }
+        val baseAmp = when (s) {
+            Scene.MERGE -> 0.9
+            Scene.MEMORY -> 0.55
+            else -> 1.0
+        }
         for (i in 0 until n) {
             val t = i.toDouble() / RATE
             val raw = rnd.nextDouble() * 2 - 1
-            prev += (raw - prev) * 0.22
-            // 慢慢起伏的滋啦 + 偶尔的细小噼啪
-            val sway = 0.55 + 0.25 * sin(2 * PI * 0.4 * t) + 0.12 * sin(2 * PI * 0.9 * t)
+            prev += (raw - prev) * smooth
+            // 慢慢起伏的底噪 + 偶尔的细小噼啪
+            val sway = when (s) {
+                Scene.MERGE -> 0.55 + 0.26 * sin(2 * PI * 0.55 * t) + 0.14 * sin(2 * PI * 1.3 * t)
+                Scene.MOLE -> 0.45 + 0.20 * sin(2 * PI * 0.3 * t)
+                Scene.MEMORY -> 0.50 + 0.22 * sin(2 * PI * 0.25 * t) + 0.10 * sin(2 * PI * 0.8 * t)
+                else -> 0.55 + 0.25 * sin(2 * PI * 0.4 * t) + 0.12 * sin(2 * PI * 0.9 * t)
+            }
             val crackle = if (rnd.nextFloat() < 0.0018f) (rnd.nextFloat() * 0.5f) else 0f
-            val s = prev * sway * 0.5 + crackle
+            val v = (prev * sway * 0.5 + crackle) * baseAmp
             // 首尾淡入淡出，循环处不爆音
             val edge = minOf(1.0, minOf(i, n - 1 - i) / 2200.0)
-            out[i] = (s * 0.16 * edge * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
+            out[i] = (v * 0.16 * edge * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
         }
-        return out
+        // 偶尔冒出的场景小点缀
+        fun sprinkle(src: ShortArray, count: Int, gain: Double) {
+            repeat(count) {
+                val room = n - 6000 - src.size
+                if (room <= 0) return@repeat
+                val at = 3000 + rnd.nextInt(room)
+                for (j in src.indices) {
+                    out[at + j] = (out[at + j] + (src[j] * gain).toInt()).coerceIn(-32767, 32767).toShort()
+                }
+            }
+        }
+        when (s) {
+            Scene.MERGE -> sprinkle(sweep(150.0, 260.0, 150, 0.30, 10.0), 4, 0.8)          // 火锅小泡
+            Scene.MOLE -> sprinkle(tone(150.0, 80, 0.32, 20.0), 2, 0.55)                     // 远处木杵
+            Scene.MEMORY -> sprinkle(join(tone(1320.0, 70, 0.16, 16.0), tone(1760.0, 120, 0.11, 10.0)), 4, 0.6) // 瓷碟轻碰
+            Scene.CATCH -> sprinkle(noise(36, 0.22, 50.0, 1800.0, seed = 5, lp = 0.35), 5, 0.7) // 油星噼啪
+            Scene.HOME -> {}
+        }
+        out
     }
 
     @Synchronized
@@ -405,7 +477,7 @@ object Sound {
         if (!force) return
         stopAmbient()
         runCatching {
-            val pcm = ambientPcm()
+            val pcm = ambientPcm(scene)
             val track = newTrack(pcm, AudioAttributes.USAGE_GAME, AudioAttributes.CONTENT_TYPE_MUSIC)
             track.setLoopPoints(0, pcm.size, -1)
             track.setVolume(0.22f)

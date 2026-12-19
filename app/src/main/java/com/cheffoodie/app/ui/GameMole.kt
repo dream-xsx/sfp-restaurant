@@ -232,8 +232,16 @@ fun TapGarlicScreen(
     /** 抽这一格冒什么，概率按关卡与次数限制动态调 */
     fun rollKind(lv: Int, tier: Int): Int {
         val pepperRate = (0.09f + tier * 0.01f).coerceAtMost(0.15f)   // 低难度 ≤15%
-        val purpleRate = (0.13f + tier * 0.02f).coerceAtMost(0.30f)
-        val soloRate = (0.06f + tier * 0.008f).coerceAtMost(0.14f)
+        // 高分道具（紫皮 +30 / 独头 +50）前期收紧：1-2 关不出，3-5 关逐步放开，避免前期太容易过关
+        val highMul = when {
+            lv <= 2 -> 0f
+            lv == 3 -> 0.30f
+            lv == 4 -> 0.55f
+            lv == 5 -> 0.80f
+            else -> 1f
+        }
+        val purpleRate = (0.13f + tier * 0.02f).coerceAtMost(0.30f) * highMul
+        val soloRate = if (lv <= 2) 0f else (0.06f + tier * 0.008f).coerceAtMost(0.14f) * highMul
         val peekRate = if (tier >= 1) (0.03f + (tier - 1) * 0.04f).coerceAtMost(0.16f) else 0f
         val clockRate = if (clockCount < clockMax) 0.035f else 0f
         // 蒜你狠：7 关以后才有，关卡越高概率越大；前期一局最多 1 次，后期放宽

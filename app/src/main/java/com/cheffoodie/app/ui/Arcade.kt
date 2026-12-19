@@ -74,7 +74,7 @@ fun arcadeGameById(id: String): ArcadeGame? = ARCADE_GAMES.firstOrNull { it.id =
 
 @Composable
 fun ArcadeHubScreen(vm: AppViewModel) {
-    LaunchedEffect(Unit) { vm.refreshArcade() }
+    LaunchedEffect(Unit) { vm.syncArcadeDay(); vm.refreshArcade() }
     val bests = vm.arcadeBest
     val levels = vm.arcadeBestLevel
     val board = vm.arcadeBoard

@@ -100,6 +100,28 @@ function flush() {
   }
 }
 
+// ---------- 一次性迁移：分数机制改版后清空旧小游戏排行榜 ----------
+// V2.1.1 调整了各小游戏的进度分数换算与道具收入规则，旧榜上的成绩按旧算法打出，已不可比。
+// 版本记在 db.arcadeRule 里：老数据没有这个字段（视为 0），启动时把所有厨房的 k.arcade 清空一次并立刻落盘；
+// 之后再重启版本号相同就不会再清。旧数据先拍一份快照，万一要查旧榜还能从 backups/ 里翻。
+const ARCADE_RULE = 2;
+function migrateArcadeRule() {
+  if (Number(db.arcadeRule || 0) >= ARCADE_RULE) return false;
+  let wiped = 0;
+  for (const code of Object.keys(db.kitchens)) {
+    const k = db.kitchens[code];
+    if (!k || typeof k !== 'object') continue;
+    if (k.arcade && typeof k.arcade === 'object' && Object.keys(k.arcade).length) wiped++;
+    k.arcade = {};
+  }
+  db.arcadeRule = ARCADE_RULE;
+  if (wiped > 0) snapshot(`arcade-rule-${ARCADE_RULE}`);
+  flush();
+  console.log(`arcade boards reset by rule v${ARCADE_RULE}, wiped ${wiped} kitchens`);
+  return true;
+}
+migrateArcadeRule();
+
 // ---------- 备份 / 恢复 ----------
 function stampOf(d) {
   const p2 = (n) => String(n).padStart(2, '0');
@@ -240,7 +262,7 @@ function emptyKitchen(code, chefName) {
     chat: emptyChat(),
     cook: {},
     cookRecords: [],
-    // 小游戏成绩：{ 游戏 id: [{name, score, level, at}] }，同一个人只留一条最好的
+    // 小游戏成绩：{ 游戏 id: [{name, score, level, at}] }，每局一条，按分数取前五
     arcade: {},
     // 小游戏里喊搭子帮忙：一间厨房同时只挂一条，过一会儿自动作废
     help: null,
@@ -266,7 +288,7 @@ function pantryOf(k) {
 
 /**
  * 小游戏成绩榜。老厨房没有这个字段，读时补空壳。
- * 结构：{ merge: [{ name, score, level, at }], ... }，每个名字只留一条纪录。
+ * 结构：{ merge: [{ name, score, level, at }], ... }，每局一条、同一玩家可占多条，按分数取前五。
  */
 function arcadeOf(k) {
   if (!k.arcade || typeof k.arcade !== 'object' || Array.isArray(k.arcade)) k.arcade = {};
@@ -575,6 +597,20 @@ const server = http.createServer(async (req, res) => {
       db = payload;
       flush();
       return send(res, 200, { ok: true, kitchens: Object.keys(db.kitchens).length, snapshot: before });
+    }
+    // POST /api/admin/reset-arcade —— 手动清空所有厨房的小游戏排行榜（分数机制改版时配套用；正常启动也会自动迁移一次）
+    if (sub === 'reset-arcade' && req.method === 'POST') {
+      const before = snapshot('before-reset-arcade');
+      let wiped = 0;
+      for (const code of Object.keys(db.kitchens)) {
+        const k = db.kitchens[code];
+        if (!k || typeof k !== 'object') continue;
+        if (k.arcade && typeof k.arcade === 'object' && Object.keys(k.arcade).length) wiped++;
+        k.arcade = {};
+      }
+      db.arcadeRule = ARCADE_RULE;
+      flush();
+      return send(res, 200, { ok: true, wiped, snapshot: before });
     }
     return send(res, 404, { ok: false, error: 'not_found' });
   }

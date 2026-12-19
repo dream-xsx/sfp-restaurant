@@ -257,6 +257,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun itemCount(id: String): Int = arcadeItems[id] ?: 0
 
+    /** 跨天刷新：今日营业额、节点与道具都是当天有效，过了零点自动归零/清空（进程常驻时也能生效） */
+    fun syncArcadeDay() {
+        val rev = store.dailyRevenue()
+        val nodes = store.dailyNodes()
+        val items = store.loadArcadeItems()
+        if (rev != dailyRevenue) dailyRevenue = rev
+        if (nodes != dailyNodes) dailyNodes = nodes
+        if (items != arcadeItems) arcadeItems = items
+    }
+
     fun lastScoreOf(gameId: String): Int = arcadeLast[gameId] ?: 0
 
     fun bestOf(gameId: String): Int = arcadeBest[gameId] ?: 0
@@ -267,6 +277,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         var isNewRecord = false
         // 0 分不值得占榜：一局都没接到单就别往厨房榜上写名字
         if (score <= 0) return false
+        syncArcadeDay()
         // 今日营业额：不论输赢都按本局得分往上推；每到 25% 解锁一个老板节点（一次性小奖励）
         arcadeLast = arcadeLast + (gameId to score)
         store.saveArcadeLast(arcadeLast)
@@ -324,6 +335,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return isNewRecord
     }
 
+    /** 过滤掉计分改版之前留在云端榜上的旧成绩（服务端重启也会清一次，这里保证旧榜立刻不再显示） */
+    private fun cleanBoard(m: Map<String, List<ArcadeScore>>): Map<String, List<ArcadeScore>> {
+        val since = store.arcadeRuleAt()
+        if (since <= 0L) return m
+        return m.mapValues { (_, list) -> list.filter { it.at >= since } }
+            .filterValues { it.isNotEmpty() }
+    }
+
     /** 强制拉一次榜单：开局、进大厅时用，平时跟着 2 秒轮询一起更新 */
     fun refreshArcade() {
         val c = cloud ?: return
@@ -331,7 +350,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (code.isBlank()) return
         viewModelScope.launch {
             val st = runCatching { c.pullDetailed(code, 0) }.getOrNull()?.second ?: return@launch
-            if (st.arcade.isNotEmpty() || arcadeBoard.isNotEmpty()) arcadeBoard = st.arcade
+            arcadeBoard = cleanBoard(st.arcade)
         }
     }
 
@@ -1879,7 +1898,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (st.chatSeq > serverChatSeq) refreshChat()
         cookStates = st.cook
         // 成绩榜跟着轮询走：谁破了纪录，这边两秒内就能看到
-        if (st.arcade.isNotEmpty()) arcadeBoard = st.arcade
+        arcadeBoard = cleanBoard(st.arcade)
         // 求助条同理：我发出去的那条一旦被点头，这一两秒内就知道能复活了
         assist = st.assist
         val asked = st.assist

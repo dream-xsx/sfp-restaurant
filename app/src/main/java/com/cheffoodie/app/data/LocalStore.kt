@@ -18,6 +18,33 @@ class LocalStore(private val ctx: Context) {
 
     private val prefs = ctx.getSharedPreferences("chef_foodie", Context.MODE_PRIVATE)
 
+    /**
+     * 小游戏计分机制版本：V2.1.1 起按新规则换算分数/道具收入，旧榜上的历史成绩已不可比。
+     * 升级后第一件事就是把本机的最高分/关卡/上一局纪录清空一次（服务端那份由 server.js 同时迁移清空）。
+     */
+    private fun migrateArcadeRule() {
+        if (prefs.getInt("arcade_rule", 0) >= ARCADE_RULE_VERSION) {
+            if (prefs.getLong("arcade_rule_at", 0L) <= 0L) {
+                prefs.edit().putLong("arcade_rule_at", System.currentTimeMillis()).apply()
+            }
+            return
+        }
+        prefs.edit()
+            .putString("arcade_best", "{}")
+            .putString("arcade_level", "{}")
+            .putString("arcade_last", "{}")
+            .putInt("arcade_rule", ARCADE_RULE_VERSION)
+            .putLong("arcade_rule_at", System.currentTimeMillis())
+            .apply()
+    }
+
+    /** 计分改版生效时刻：比这更早写进云端榜的旧成绩，客户端这边也一律不再显示（服务端同时会清一次） */
+    fun arcadeRuleAt(): Long = prefs.getLong("arcade_rule_at", 0L)
+
+    init {
+        migrateArcadeRule()
+    }
+
     var role: Role
         get() = runCatching { Role.valueOf(prefs.getString("role", "NONE")!!) }.getOrDefault(Role.NONE)
         set(v) = prefs.edit().putString("role", v.name).apply()
@@ -125,8 +152,21 @@ class LocalStore(private val ctx: Context) {
             .apply()
     }
 
-    /** 消耗性道具库存：{道具 id: 数量}。跨天保留，用完为止 */
+    /**
+     * 消耗性道具库存：{道具 id: 数量}。
+     * 道具只在获得的当天有效：跨天后上一天的道具作废清零，不保留、不累积。
+     */
     fun loadArcadeItems(): Map<String, Int> = runCatching {
+        val day = prefs.getString("arcade_items_day", "") ?: ""
+        if (day != todayKey()) {
+            if (prefs.contains("arcade_items") || day.isNotEmpty()) {
+                prefs.edit()
+                    .remove("arcade_items")
+                    .putString("arcade_items_day", todayKey())
+                    .apply()
+            }
+            return@runCatching emptyMap<String, Int>()
+        }
         val raw = prefs.getString("arcade_items", null)
         if (raw.isNullOrBlank()) emptyMap() else {
             val o = JSONObject(raw)
@@ -137,7 +177,10 @@ class LocalStore(private val ctx: Context) {
     fun saveArcadeItems(items: Map<String, Int>) {
         val o = JSONObject()
         items.forEach { (k, v) -> if (v > 0) o.put(k, v) }
-        prefs.edit().putString("arcade_items", o.toString()).apply()
+        prefs.edit()
+            .putString("arcade_items", o.toString())
+            .putString("arcade_items_day", todayKey())
+            .apply()
     }
 
     /** 今天已经发过奖励的节点数（跟 daily_nodes 同步，用于按天轮换的奖励文案） */
@@ -444,6 +487,8 @@ class LocalStore(private val ctx: Context) {
     }.getOrDefault(0L)
 
     companion object {
+        /** 分数机制改版号：变了就清一次小游戏榜单与个人纪录 */
+        private const val ARCADE_RULE_VERSION = 2
         /** 不是编译期常量（来自 BuildConfig），所以用 val 而不是 const val */
         val DEFAULT_SERVER: String get() = CloudClient.DEFAULT_SERVER
     }
