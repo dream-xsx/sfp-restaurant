@@ -56,7 +56,7 @@ object ChatNotifier {
 
     private fun openChatIntent(ctx: Context): PendingIntent {
         val i = Intent(ctx, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("open_chat", true)
         }
         return PendingIntent.getActivity(
@@ -88,11 +88,13 @@ object ChatNotifier {
         return NotificationCompat.Builder(ctx, CHANNEL_WATCH)
             .setSmallIcon(R.drawable.ic_stat_chat)
             .setContentTitle("sfp餐馆")
-            .setContentText("在门口帮你听着消息")
+            .setContentText("在门口帮你听着消息 · 点一下回聊天")
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setSilent(true)
             .setOngoing(true)
             .setShowWhen(false)
+            // 常驻通知也要能点进 App 的聊天页（之前没挂 PendingIntent，点了没反应）
+            .setContentIntent(openChatIntent(ctx))
             .build()
     }
 

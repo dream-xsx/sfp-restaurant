@@ -69,36 +69,112 @@ import kotlin.random.Random
  * 面条计时条、低时间/低生命闪烁，四个游戏共用。
  */
 
-/** 今日营业额目标：1 分 = 1 块营业额，到 600 打烊 */
+/** 今日进度目标（营业额点数）：四个阶段在 10% / 30% / 50% / 100% */
 const val DAILY_TARGET = 1000
 const val DAILY_NODES = 4
 
+/** 四个阶段：10% 水电 · 30% 温饱 · 50% 盈利 · 100% 大赚特赚 */
+val NODE_PCT = listOf(10, 30, 50, 100)
+val NODE_NAMES = listOf("水电", "温饱", "盈利", "大赚特赚")
+
+/** 单局最多计入 30 点（3%）：手气再好也顶不掉别人很多局 */
+const val RUN_REVENUE_CAP = 30
+
 /**
- * 一局得分换算成「今日营业额」：四个游戏分值量级差很多（记菜单一局几十分、哐哐吃一局上千），
- * 不能直接拿原始分相加，否则哐哐吃一局就把整天的进度条顶满。
+ * 一局得分换算成「今日进度」：四个游戏统一到「一局约 15~25 点、发挥再好也封顶 30」的量级，
+ * 避免某个游戏一局顶别人好几局。
+ * 前期（10%）约 4-6 局一节点，30% 累计约 15 局、50% 约 25 局、100% 约 50 局，越后越慢。
  */
 fun arcadeRevenue(gameId: String, score: Int): Int {
     if (score <= 0) return 0
-    return when (gameId) {
-        "catch" -> (score + 3) / 4
-        "memory" -> score * 3
-        else -> score
-    }
+    val raw = when (gameId) {
+        "catch" -> (score + 90) / 70       // 一局 800~2100 分 ≈ 12~30
+        "merge" -> (score + 12) / 16       // 一局 250~600 分 ≈ 16~30
+        "mole" -> (score + 34) / 34        // 一局 500~1000 分 ≈ 16~30
+        "memory" -> (score + 42) / 42      // 记菜单难度高，换算略宽；一局 500~1300 分 ≈ 13~30
+        else -> score / 15
+    }.coerceAtLeast(1)
+    return raw.coerceAtMost(RUN_REVENUE_CAP)
 }
 
-/** 哐哐吃：初始 3 条命，靠黄焖土豆加到上限 5 条；老板节点再给初始 +1/节点（最多 +2） */
+fun nodesForRevenue(rev: Int): Int =
+    NODE_PCT.count { p -> rev.toLong() * 100 >= p.toLong() * DAILY_TARGET }
+
+fun nodeRevenue(node: Int): Int = DAILY_TARGET * NODE_PCT[(node - 1).coerceIn(0, DAILY_NODES - 1)] / 100
+
+/** 哐哐吃：初始 3 条命，靠黄焖土豆加到上限 5 条；加命道具只能开在初始上 */
 const val CATCH_START_LIVES = 3
 const val CATCH_MAX_LIVES = 5
 
-/** 每解锁一个老板节点，四个游戏各拿一份小奖励（一次性，当日有效） */
-data class ArcadePerks(val nodes: Int) {
-    val mergeUndo: Int get() = 1 + nodes
-    val moleSec: Int get() = nodes * 2
-    val memorySec: Int get() = nodes
-    /** 开局命数（初始 3，打满老板节点最多 5） */
-    val catchLives: Int get() = (CATCH_START_LIVES + nodes.coerceAtMost(2)).coerceAtMost(CATCH_MAX_LIVES)
-    val any: Boolean get() = nodes > 0
+// ————————————————————— 消耗性道具（今日进度节点奖励） —————————————————————
+
+val ARCADE_GAME_IDS = listOf("merge", "mole", "memory", "catch")
+
+enum class ItemTiming { PRE, IN }
+
+/**
+ * 消耗性道具：用完即止。PRE = 开局前在开局说明页用；IN = 游戏中点 HUD 上的道具图标用。
+ * power 是强度（1 弱 / 2 中 / 3 强）：越强一次发得越少（强 1 个、中 2 个、弱 3 个）。
+ */
+data class ArcadeItem(
+    val id: String,
+    val gameId: String,
+    val name: String,
+    val desc: String,
+    val art: String,
+    val timing: ItemTiming,
+    val power: Int
+)
+
+val ARCADE_ITEMS: List<ArcadeItem> = listOf(
+    // —— 合成大龙虾 ——
+    ArcadeItem("mg_clock", "merge", "小金钟", "开局前用：本局开局多 15 秒", "it_mg_clock", ItemTiming.PRE, 2),
+    ArcadeItem("mg_lucky", "merge", "锦鲤砧板", "开局前用：开局白送一只鸡腿（4 级），起手更快", "it_mg_lucky", ItemTiming.PRE, 3),
+    ArcadeItem("mg_sweep", "merge", "清盘小铲", "局中用：铲掉场上一块最低级食材，腾一格", "it_mg_sweep", ItemTiming.IN, 1),
+    ArcadeItem("mg_ext", "merge", "双拼铲", "局中用：立刻多 2 次撤销", "it_mg_ext", ItemTiming.IN, 1),
+    // —— 拍蒜 ——
+    ArcadeItem("ga_bell", "mole", "铜铃", "开局前用：本局每关多 4 秒", "it_ga_bell", ItemTiming.PRE, 2),
+    ArcadeItem("ga_lucky", "mole", "金蒜种子", "开局前用：本局必出一次「蒜你狠」金蒜", "it_ga_lucky", ItemTiming.PRE, 3),
+    ArcadeItem("ga_sweep", "mole", "桃木拍", "局中用：拍扁场上所有辣椒，不扣分不断连击", "it_ga_sweep", ItemTiming.IN, 1),
+    ArcadeItem("ga_tea", "mole", "冰镇酸梅汤", "局中用：暂停倒计时 4 秒", "it_ga_tea", ItemTiming.IN, 2),
+    // —— 记菜单 ——
+    ArcadeItem("mm_glasses", "memory", "老花镜", "开局前用：每关开局先亮一遍牌面 1.5 秒", "it_mm_glasses", ItemTiming.PRE, 2),
+    ArcadeItem("mm_tea", "memory", "温茶", "开局前用：本局每关客人耐心多 8 秒", "it_mm_tea", ItemTiming.PRE, 2),
+    ArcadeItem("mm_note", "memory", "小抄", "局中用：自动翻对一组，白送一对", "it_mm_note", ItemTiming.IN, 2),
+    ArcadeItem("mm_hush", "memory", "沙漏", "局中用：暂停客人耐心倒计时 5 秒", "it_mm_hush", ItemTiming.IN, 1),
+    // —— 哐哐吃 ——
+    ArcadeItem("ct_soup", "catch", "开胃汤", "开局前用：本局所有掉落慢 15%", "it_ct_soup", ItemTiming.PRE, 2),
+    ArcadeItem("ct_heart", "catch", "加命煎蛋", "开局前用：本局初始多 1 条命（上限 5）", "it_ct_heart", ItemTiming.PRE, 3),
+    ArcadeItem("ct_bowl", "catch", "超级大碗", "局中用：立刻变大 8 秒", "it_ct_bowl", ItemTiming.IN, 1),
+    ArcadeItem("ct_magnet", "catch", "吸菜勺", "局中用：3 秒内自动接住所有掉落", "it_ct_magnet", ItemTiming.IN, 2)
+)
+
+fun arcadeItem(id: String): ArcadeItem? = ARCADE_ITEMS.firstOrNull { it.id == id }
+
+fun itemsOfGame(gameId: String): List<ArcadeItem> = ARCADE_ITEMS.filter { it.gameId == gameId }
+
+fun rewardQty(power: Int): Int = when {
+    power >= 3 -> 1
+    power == 2 -> 2
+    else -> 3
 }
+
+/** 当天某一阶段（1..4）送给某游戏的道具：按天轮换，每天的组合不完全一样，四阶段不重样 */
+fun dailyRewardItem(gameId: String, stage: Int, dayKey: String): ArcadeItem {
+    val pool = itemsOfGame(gameId)
+    val dayNum = dayKey.filter { it.isDigit() }.toLongOrNull() ?: 0L
+    val base = (dayNum * 31L + gameId.hashCode().toLong() * 7L)
+    val idx = (((base + stage.toLong() - 1) % pool.size) + pool.size) % pool.size
+    return pool[idx.toInt()]
+}
+
+/** 某阶段四个游戏一共发什么：[道具 to 数量] */
+fun stageRewards(stage: Int, dayKey: String): List<Pair<ArcadeItem, Int>> =
+    ARCADE_GAME_IDS.map { gid -> dailyRewardItem(gid, stage, dayKey) }
+        .map { it to rewardQty(it.power) }
+
+fun stageRewardSummary(stage: Int, dayKey: String): String =
+    stageRewards(stage, dayKey).joinToString(" · ") { "${it.first.name}×${it.second}" }
 
 fun nodeLine(node: Int): String = when (node) {
     1 -> "老板：还行，水电费够了。"
@@ -518,19 +594,28 @@ fun PopScore(
     }
 }
 
-// ————————————————————— 今日营业额卡片 —————————————————————
+// ————————————————————— 今日进度卡片（四阶段 + 消耗性道具奖励） —————————————————————
+
+fun todayDateKey(): String =
+    java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
 
 /**
- * 大厅顶部：四个游戏共用的「今日营业额」进度条 + 老板碎碎念 + 节点奖励。
+ * 大厅顶部：四个游戏共用的「今日进度」。
+ * 10% 水电 · 30% 温饱 · 50% 盈利 · 100% 大赚特赚；每到一个节点老板送消耗性道具（1-3 个，越强越少）。
+ * 进度条刻度与文字分两层画：标签在条下方，不会再被 14dp 的条裁掉。
  */
 @Composable
 fun DailyRevenueCard(revenue: Int, nodes: Int, modifier: Modifier = Modifier) {
     val frac = (revenue.toFloat() / DAILY_TARGET).coerceIn(0f, 1f)
+    val pct = ((revenue.toLong() * 100) / DAILY_TARGET).toInt().coerceIn(0, 100)
     val pulse by rememberInfiniteTransition(label = "rev").animateFloat(
         initialValue = 0.6f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
         label = "rv"
     )
+    val nextNode = (nodes + 1).coerceAtMost(DAILY_NODES)
+    val nextNeed = (nodeRevenue(nextNode) - revenue).coerceAtLeast(0)
+    val key = todayDateKey()
     Column(
         modifier
             .fillMaxWidth()
@@ -540,21 +625,17 @@ fun DailyRevenueCard(revenue: Int, nodes: Int, modifier: Modifier = Modifier) {
             .padding(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("今日营业额", fontSize = 14.sp, fontWeight = FontWeight.Black, color = Tokens.Ink)
+            Text("今日进度", fontSize = 14.sp, fontWeight = FontWeight.Black, color = Tokens.Ink)
             Spacer(Modifier.weight(1f))
-            Text(
-                "¥$revenue",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Black,
-                color = Tokens.TomatoDeep
-            )
-            Text(" / ¥$DAILY_TARGET", fontSize = 10.5.sp, color = Tokens.InkFaint)
+            Text("$pct%", fontSize = 20.sp, fontWeight = FontWeight.Black, color = Tokens.TomatoDeep)
+            Text("  $revenue / $DAILY_TARGET", fontSize = 11.sp, color = Tokens.InkFaint)
         }
-        Spacer(Modifier.height(9.dp))
-        Box(
+        Spacer(Modifier.height(8.dp))
+        // 进度条 + 四个节点刻度
+        androidx.compose.foundation.layout.BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
-                .height(14.dp)
+                .height(16.dp)
                 .clip(RoundedCornerShape(50))
                 .background(Color.White.copy(alpha = 0.7f))
                 .border(1.dp, Color(0xFFEBD3B7), RoundedCornerShape(50))
@@ -562,25 +643,44 @@ fun DailyRevenueCard(revenue: Int, nodes: Int, modifier: Modifier = Modifier) {
             Box(
                 Modifier
                     .fillMaxWidth(frac)
-                    .height(14.dp)
+                    .height(16.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(Color(0xFFFFC24D), Color(0xFFFF8A3D), Tokens.Tomato)
-                        )
-                    )
+                    .background(Brush.horizontalGradient(listOf(Color(0xFFFFC24D), Color(0xFFFF8A3D), Tokens.Tomato)))
             )
-            // 四个老板节点
-            Row(Modifier.fillMaxWidth().height(14.dp)) {
-                listOf("水电", "换锅", "隔壁桌", "鸡腿").forEach { tag ->
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text(
-                            tag,
-                            fontSize = 7.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (frac >= 0.25f * (listOf("水电", "换锅", "隔壁桌", "鸡腿").indexOf(tag) + 1)) Color.White else Tokens.InkFaint
-                        )
-                    }
+            val w = maxWidth
+            NODE_PCT.forEach { p ->
+                val reached = revenue.toLong() * 100 >= p.toLong() * DAILY_TARGET
+                Box(
+                    Modifier
+                        .offset(x = w * (p / 100f) - 1.dp)
+                        .width(2.dp)
+                        .height(16.dp)
+                        .background(if (reached) Color.White.copy(alpha = 0.95f) else Color(0xFFD8BFA3))
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        // 四个阶段图例：单独一行，不塞进进度条里
+        Row(Modifier.fillMaxWidth()) {
+            NODE_PCT.forEachIndexed { i, p ->
+                val reached = i < nodes
+                Column(
+                    Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        "${NODE_NAMES[i]} ${p}%",
+                        fontSize = 9.5.sp,
+                        fontWeight = if (reached) FontWeight.Black else FontWeight.SemiBold,
+                        color = if (reached) Tokens.TomatoDeep else Tokens.InkFaint,
+                        maxLines = 1
+                    )
+                    Text(
+                        if (reached) "✓ 已发" else "待解锁",
+                        fontSize = 8.sp,
+                        color = if (reached) Color(0xFF3F8F4A) else Tokens.InkFaint.copy(alpha = 0.8f),
+                        maxLines = 1
+                    )
                 }
             }
         }
@@ -596,16 +696,211 @@ fun DailyRevenueCard(revenue: Int, nodes: Int, modifier: Modifier = Modifier) {
                 .padding(horizontal = 9.dp, vertical = 5.dp)
         )
         Spacer(Modifier.height(6.dp))
-        Text(
-            if (nodes <= 0) {
-                "每玩一局都算营业额 · 每到 25% 老板发一份小奖励"
-            } else {
-                "老板奖励已生效：合成可撤销 ${1 + nodes} 次 · 拍蒜 +${nodes * 2}s · 记菜单 +${nodes}s · 哐哐吃初始 ${(CATCH_START_LIVES + nodes.coerceAtMost(2)).coerceAtMost(CATCH_MAX_LIVES)} 条命（上限 $CATCH_MAX_LIVES）"
-            },
-            fontSize = 10.5.sp,
-            color = Tokens.InkSoft,
-            lineHeight = 15.sp
-        )
+        if (nodes < DAILY_NODES) {
+            val est = ((nextNeed + 19) / 20).coerceAtLeast(1)
+            Text(
+                "下一节点「${NODE_NAMES[nextNode - 1]}」${NODE_PCT[nextNode - 1]}%：还差 $nextNeed 点（约 $est 局）",
+                fontSize = 10.5.sp,
+                color = Tokens.InkSoft
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                "到点送：${stageRewardSummary(nextNode, key)}",
+                fontSize = 10.sp,
+                color = Tokens.InkFaint,
+                lineHeight = 14.sp
+            )
+        } else {
+            Text(
+                "今日打烊啦！奖励都已发放，道具在游戏开局说明页 / 局内 HUD 使用",
+                fontSize = 10.5.sp,
+                color = Tokens.InkSoft
+            )
+        }
+    }
+}
+
+// ————————————————————— 道具图标 / 道具条 —————————————————————
+
+/** 道具图：有素材用素材，没就退个礼物盒 */
+@Composable
+fun ItemIcon(item: ArcadeItem, size: Dp = 26.dp, modifier: Modifier = Modifier) {
+    if (hasSprite(item.art)) {
+        Sprite(item.art, modifier.size(size))
+    } else {
+        Box(modifier.size(size), contentAlignment = Alignment.Center) {
+            Text("🎁", fontSize = (size.value * 0.55f).sp)
+        }
+    }
+}
+
+/** 局内道具：横排小按钮，点一下立刻用掉一个（只列手里还有的局内道具） */
+@Composable
+fun InGameItemChips(
+    gameId: String,
+    counts: Map<String, Int>,
+    onUse: (ArcadeItem) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val list = itemsOfGame(gameId).filter { it.timing == ItemTiming.IN && (counts[it.id] ?: 0) > 0 }
+    if (list.isEmpty()) return
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        list.forEach { item ->
+            val n = counts[item.id] ?: 0
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White)
+                        .border(1.2.dp, Tokens.Tomato.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                        .clickable { onUse(item) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    ItemIcon(item, 24.dp)
+                    Text(
+                        "$n",
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Black,
+                        color = Color.White,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(1.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Tokens.Tomato)
+                            .padding(horizontal = 3.5.dp, vertical = 0.dp)
+                    )
+                }
+                Text(item.name, fontSize = 7.5.sp, color = Tokens.InkSoft, maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}
+
+/** 开局前道具：开局说明页里点一下备好（消耗一个，本局生效） */
+@Composable
+fun PreItemPicker(
+    gameId: String,
+    counts: Map<String, Int>,
+    armed: Set<String>,
+    onArm: (ArcadeItem) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    // 已备好的最后一件在背包里已经扣成 0 了，也要留在列表里让玩家看到「已备好」
+    val list = itemsOfGame(gameId).filter {
+        it.timing == ItemTiming.PRE && ((counts[it.id] ?: 0) > 0 || it.id in armed)
+    }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (list.isEmpty()) {
+            Text(
+                "开局前道具：暂无（打今日进度节点，老板会发）",
+                fontSize = 10.5.sp,
+                color = Tokens.InkFaint,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center
+            )
+        } else {
+            list.forEach { item ->
+                val n = counts[item.id] ?: 0
+                val on = item.id in armed
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (on) Color(0xFFE9F7EC) else Color.White.copy(alpha = 0.86f))
+                        .border(1.dp, if (on) Tokens.Green.copy(alpha = 0.5f) else Tokens.Line, RoundedCornerShape(12.dp))
+                        .clickable(enabled = !on) { onArm(item) }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ItemIcon(item, 28.dp)
+                    Spacer(Modifier.width(7.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "${item.name} ×$n",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Tokens.Ink
+                        )
+                        Text(item.desc, fontSize = 9.5.sp, color = Tokens.InkSoft, lineHeight = 13.sp)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (on) "✓ 已备好" else "点此备好",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (on) Color(0xFF3F8F4A) else Tokens.Tomato
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 大厅道具背包：按游戏列出所有消耗性道具库存 */
+@Composable
+fun ItemBagCard(counts: Map<String, Int>, modifier: Modifier = Modifier) {
+    val owned = ARCADE_ITEMS.filter { (counts[it.id] ?: 0) > 0 }
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Tokens.RCard))
+            .background(Brush.linearGradient(listOf(Tokens.SurfaceWarm, Tokens.SurfaceDeep)))
+            .padding(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("道具背包", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
+            Spacer(Modifier.weight(1f))
+            Text("消耗品 · 用完即止", fontSize = 10.sp, color = Tokens.InkFaint)
+        }
+        Spacer(Modifier.height(8.dp))
+        if (owned.isEmpty()) {
+            Text(
+                "还没有道具。推今日进度到节点，老板会送开局前 / 局内用的消耗性道具（每个游戏不一样，每天轮换）。",
+                fontSize = 11.sp,
+                color = Tokens.InkSoft,
+                lineHeight = 15.sp
+            )
+        } else {
+            ARCADE_GAME_IDS.forEach { gid ->
+                val list = owned.filter { it.gameId == gid }
+                if (list.isNotEmpty()) {
+                    val gname = when (gid) {
+                        "merge" -> "合成大龙虾"
+                        "mole" -> "拍蒜"
+                        "memory" -> "记菜单"
+                        else -> "哐哐吃"
+                    }
+                    // 游戏名单独一行，道具按每行 4 个排：之前名字和道具挤在同一行，后面几个被压成竖排字
+                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Text(gname, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Tokens.InkSoft)
+                        Spacer(Modifier.height(3.dp))
+                        list.chunked(4).forEach { line ->
+                            Row(
+                                Modifier.padding(bottom = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                line.forEach { it2 ->
+                                    val c = counts[it2.id] ?: 0
+                                    Row(
+                                        Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(Color.White.copy(alpha = 0.8f))
+                                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        ItemIcon(it2, 18.dp)
+                                        Spacer(Modifier.width(3.dp))
+                                        Text("${it2.name}×$c", fontSize = 9.sp, color = Tokens.Ink, maxLines = 1, softWrap = false)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

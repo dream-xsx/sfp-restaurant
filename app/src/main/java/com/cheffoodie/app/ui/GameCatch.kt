@@ -107,6 +107,9 @@ private const val RAGE_STAR_NEED = 3
 private const val BOWL_MS = 6_000
 private const val FAN_MS = 6_000
 
+/** 接菜线：掉到这条线（贴近锅口）才判定接没接到，越靠下越宽容 */
+private const val CATCH_LINE = 0.875f
+
 /** 普通菜品：漏接会 -1 命。黄焖土豆是加命道具，不算菜品，漏了不扣命 */
 private fun isDishKind(kind: Int): Boolean =
     kind == K_DISH || kind == K_BIG || kind == K_RUSH
@@ -155,7 +158,9 @@ fun CatchOrderScreen(
     bestLevel: Int,
     assist: AssistBridge,
     soundOn: Boolean,
-    perks: ArcadePerks,
+    onToggleSound: () -> Unit,
+    itemCounts: Map<String, Int>,
+    onConsumeItem: (String) -> Boolean,
     prevScoreIn: Int,
     onRunOver: (Int, Int) -> Boolean,
     onBack: () -> Unit
@@ -204,6 +209,11 @@ fun CatchOrderScreen(
     // 换零食：改变下一局的道具分布
     var distVariant by remember { mutableIntStateOf(0) }
     var fireToken by remember { mutableIntStateOf(0) }
+    // 道具：开局前（开胃汤/加命煎蛋）在 startRun 时生效；局内（超级大碗/吸菜勺）现场用
+    var armedPre by remember { mutableStateOf(setOf<String>()) }
+    var runSlowMul by remember { mutableFloatStateOf(1f) }
+    var runExtraLife by remember { mutableIntStateOf(0) }
+    var magnetMs by remember { mutableIntStateOf(0) }
     // 结算
     val prevScore = remember { prevScoreIn }
     var comment by remember { mutableStateOf("") }
@@ -224,9 +234,9 @@ fun CatchOrderScreen(
         animationSpec = infiniteRepeatable(tween(850, easing = LinearEasing), RepeatMode.Restart), label = "sa"
     )
 
-    // 上限固定 5 条；老板节点只抬初始命数
+    // 上限固定 5 条；「加命煎蛋」道具可把本局初始命 +1（封顶 5）
     val maxLives = CATCH_MAX_LIVES
-    val startLives = perks.catchLives.coerceIn(CATCH_START_LIVES, CATCH_MAX_LIVES)
+    val startLives = (CATCH_START_LIVES + runExtraLife).coerceIn(CATCH_START_LIVES, maxLives)
 
     fun play(cue: Sound.Cue) = Sound.play(cue, force = soundOn)
 
@@ -235,11 +245,40 @@ fun CatchOrderScreen(
         sayToken += 1
     }
 
+    fun armPre(item: ArcadeItem) {
+        if (item.id in armedPre) return
+        if ((itemCounts[item.id] ?: 0) <= 0) return
+        // 先只在本页标记「备好」，真正开打（startRun）才扣道具：中途退出不亏
+        armedPre = armedPre + item.id
+    }
+
+    fun useItem(item: ArcadeItem) {
+        if (phase != GamePhase.PLAY) return
+        when (item.id) {
+            "ct_bowl" -> if (onConsumeItem(item.id)) {
+                bigMs = 8_000
+                say("超级大碗！变大大大！")
+                play(Sound.Cue.ITEM)
+            }
+            "ct_magnet" -> if (onConsumeItem(item.id)) {
+                magnetMs = 3_000
+                say("吸菜勺发功，全接住！")
+                play(Sound.Cue.ITEM)
+            }
+            else -> {}
+        }
+    }
+
     fun startRun(reshuffle: Boolean = false) {
         if (reshuffle) distVariant = (distVariant + 1) % 3
+        val armed = armedPre.filter { onConsumeItem(it) }.toSet()
+        armedPre = emptySet()
+        runSlowMul = if ("ct_soup" in armed) 0.85f else 1f
+        runExtraLife = if ("ct_heart" in armed) 1 else 0
+        magnetMs = 0
         score = 0; caught = 0; bigCaught = 0; rushCaught = 0; potatoCaught = 0
         darkCaught = 0; missedDishes = 0
-        lives = startLives; combo = 0; maxCombo = 0; elapsedMs = 0
+        lives = (CATCH_START_LIVES + runExtraLife).coerceAtMost(maxLives); combo = 0; maxCombo = 0; elapsedMs = 0
         items = emptyList(); basketX = 0.5f; slowMs = 0; bigMs = 0
         isNew = false; submitted = false; assistUsed = false
         starStreak = 0; maxStarStreak = 0; rageMs = 0; rageArt = ""; rageCount = 0
@@ -302,6 +341,7 @@ fun CatchOrderScreen(
         rageArt = ""
         starStreak = 0
         darkFx = null
+        magnetMs = 0
         say("满血复活！")
         phase = GamePhase.PLAY
         runId += 1
@@ -314,7 +354,9 @@ fun CatchOrderScreen(
         if (phase == GamePhase.PLAY) Sound.startAmbient(force = soundOn) else Sound.stopAmbient()
     }
     DisposableEffect(Unit) {
+        Sound.setScene(Sound.Scene.CATCH)
         onDispose {
+            Sound.setScene(Sound.Scene.HOME)
             Sound.stopLoop()
             Sound.stopAmbient()
         }
@@ -322,9 +364,11 @@ fun CatchOrderScreen(
     LaunchedEffect(rageToken) {
         if (rageToken > 0) {
             rageArt = "进入暴走模式"
-            kotlinx.coroutines.delay(950)
-            rageArt = "猛猛吃"
-            kotlinx.coroutines.delay(1050)
+            kotlinx.coroutines.delay(900)
+            rageArt = "猛猛吃！"
+            kotlinx.coroutines.delay(1000)
+            rageArt = "鸡腿雨来啦！"
+            kotlinx.coroutines.delay(900)
             rageArt = ""
         }
     }
@@ -386,20 +430,22 @@ fun CatchOrderScreen(
                 if (slowMs > 0) slowMs = (slowMs - dtMs).coerceAtLeast(0)
                 if (bigMs > 0) bigMs = (bigMs - dtMs).coerceAtLeast(0)
                 if (rageMs > 0) rageMs = (rageMs - dtMs).coerceAtLeast(0)
+                if (magnetMs > 0) magnetMs = (magnetMs - dtMs).coerceAtLeast(0)
 
                 val heat = (elapsedMs / HEAT_MS).coerceIn(0f, 1f)
-                val slow = if (slowMs > 0) 0.55f else 1f
                 val inRage = rageMs > 0
-                // 暴走期间道具下落速度翻倍
-                val rush = if (inRage) 2f else 1f
+                // 暴走期间风扇减速失效（凉风被热血盖过去了）；开胃汤的全程减速仍有效
+                val slow = (if (slowMs > 0 && !inRage) 0.55f else 1f) * runSlowMul
+                // 暴走期间掉落速度大幅加快（比平时 2 倍更猛，肉眼可见地往下砸）
+                val rush = if (inRage) 2.4f else 1f
                 val big = bigMs > 0
 
                 acc -= dt
                 if (acc <= 0f) {
-                    // 暴走期间出得更密：间隔减半 → 道具数量翻倍
+                    // 暴走期间出得更密：间隔压到 40% → 满屏菜往下掉
                     val interval = (0.82f - heat * 0.32f).coerceIn(0.40f, 0.90f)
-                    acc = interval * (if (inRage) 0.5f else 1f)
-                    val kind = rollKind(elapsedMs, lives, maxLives, distVariant)
+                    acc = interval * (if (inRage) 0.40f else 1f)
+                    val kind = rollKind(elapsedMs, lives, maxLives, distVariant, inRage)
                     val base = 0.26f + heat * 0.30f
                     val speed = when (kind) {
                         K_POTATO -> 1.22f      // 黄焖土豆：略快一点，逼你盯紧它
@@ -416,8 +462,8 @@ fun CatchOrderScreen(
                     )
                 }
 
-                // 大碗：接东西的范围更大（人变大了）；没有大碗时正常范围
-                val half = if (big) 0.255f else 0.155f
+                // 大碗：接东西的范围更大（人变大了）；没有大碗时也放得比较宽（接到就算）
+                val half = if (big) 0.30f else 0.175f
                 val kept = ArrayList<Drop>(items.size)
                 var plates = 0
                 var bigs = 0
@@ -432,8 +478,9 @@ fun CatchOrderScreen(
 
                 items.forEach { d ->
                     val ny = d.y + d.vy * slow * rush * dt
-                    if (ny >= 0.80f && d.y < 0.80f) {
-                        val got = abs(d.x - basketX) <= half
+                    // 接菜线压得更低（掉到娃娃嘴边的 CATCH_LINE 才结算），阈值更宽
+                    if (ny >= CATCH_LINE && d.y < CATCH_LINE) {
+                        val got = abs(d.x - basketX) <= half || magnetMs > 0
                         if (!got) {
                             // 漏接菜品：-1 命 + 断连击（暴走期间不扣命）
                             if (isDishKind(d.kind)) {
@@ -580,25 +627,30 @@ fun CatchOrderScreen(
             game = game,
             best = best,
             onBack = { exit() },
+            // 上方 UI 栏缩成半透明小条，直接叠在菜品下落区顶部，把高度全让给掉落区
+            hudOverlay = true,
+            soundOn = soundOn,
+            onToggleSound = onToggleSound,
             hud = {
-                GameChip("时间", fmtDur(elapsedMs / 1000))
-                GameChip("接到", "$caught")
-                if (potatoCaught > 0) GameChip("土豆", "$potatoCaught", accent = Color(0xFFB8860B))
+                GameChip("时间", fmtDur(elapsedMs / 1000), compact = true)
+                GameChip("接到", "$caught", compact = true)
+                if (potatoCaught > 0) GameChip("土豆", "$potatoCaught", accent = Color(0xFFB8860B), compact = true)
+                if (rageMs > 0) GameChip("暴走", "${(rageMs + 999) / 1000}s", accent = Color(0xFFD9351E), alert = true, compact = true)
+                Spacer(Modifier.width(4.dp))
+                InGameItemChips(gameId = "catch", counts = itemCounts, onUse = { useItem(it) })
                 Spacer(Modifier.weight(1f))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // 命数格：一开始 3 格（老板奖励抬到 4/5 格），吃到黄焖土豆补出来的命也会多出一格
+                    // 命数格：一开始 3 格（加命煎蛋可到 4 格），吃到黄焖土豆补出来的命也会多出一格
                     repeat(maxOf(startLives, lives).coerceAtMost(maxLives)) { i ->
                         Text(
                             if (i < lives) "❤" else "🤍",
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(end = 1.dp)
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(end = 0.5.dp)
                         )
                     }
                 }
-                if (rageMs > 0) {
-                    Text("🔥${(rageMs + 999) / 1000}s", fontSize = 12.sp, fontWeight = FontWeight.Black, color = Color(0xFFC2410C))
-                }
             },
+            fail = phase == GamePhase.OVER,
             overlay = when (phase) {
                 GamePhase.OVER -> {
                     {
@@ -637,7 +689,7 @@ fun CatchOrderScreen(
                 else -> null
             }
         ) {
-            if (phase == GamePhase.PLAY || phase == GamePhase.CLEAR) {
+            if (phase == GamePhase.PLAY || phase == GamePhase.CLEAR || phase == GamePhase.OVER) {
                 BoxWithConstraints(
                     Modifier
                         .weight(1f)
@@ -888,13 +940,13 @@ fun CatchOrderScreen(
                             }
                         }
                     }
-                    // 大分数显示：暴走时更大、更炸眼
+                    // 大分数显示：暴走时更大、更炸眼；让开顶部叠放的 HUD 条
                     BigScore(
                         score = score,
                         rage = rageMs > 0,
                         popToken = popToken,
                         starStreak = starStreak,
-                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp)
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 30.dp)
                     )
                     // 台面
                     Box(
@@ -998,24 +1050,49 @@ fun CatchOrderScreen(
                     }
                     // 生效中的道具
                     Row(
-                        Modifier.align(Alignment.TopStart).padding(8.dp),
+                        Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 36.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         if (bigMs > 0) EffectPill("变大 ${(bigMs + 999) / 1000}", Color(0xFF2E8B8B))
-                        if (slowMs > 0) EffectPill("凉 ${(slowMs + 999) / 1000}", Color(0xFF3F7FA8))
-                        if (rageMs > 0) EffectPill("暴走 ${(rageMs + 999) / 1000}s", Color(0xFFC2410C))
+                        if (slowMs > 0 && rageMs <= 0) EffectPill("凉 ${(slowMs + 999) / 1000}", Color(0xFF3F7FA8))
+                        if (magnetMs > 0) EffectPill("吸 ${(magnetMs + 999) / 1000}", Color(0xFFB8860B))
+                    }
+                    // 暴走持续横幅：贴在分数下方，一直在提醒「只掉菜 + 加速」
+                    if (rageMs > 0) {
+                        val pulse = 0.85f + 0.15f * ragePulse
+                        Text(
+                            "🔥 暴走 · 只掉菜 · 速度狂飙 · 分数×2",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 96.dp)
+                                .graphicsLayer { scaleX = pulse; scaleY = pulse }
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xFFD9351E).copy(alpha = 0.86f))
+                                .border(1.dp, Color(0xFFFFE082), RoundedCornerShape(50))
+                                .padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
                     }
                 }
             }
             if (phase == GamePhase.INTRO) {
                 LevelBanner(
                     level = 1,
-                    goal = "初始 ${startLives} 条命（上限 ${maxLives}）· 漏接菜 / 黑暗料理 -1 命 · 星星集 3 颗进暴走 · 黄焖土豆 +1 命（漏了不扣命）· 大碗变大 · 风扇减速",
+                    goal = "初始 ${CATCH_START_LIVES} 条命（上限 ${maxLives}）· 漏接菜 / 黑暗料理 -1 命 · 星星集 3 颗进暴走（暴走只掉菜、越掉越快、分数×2）· 黄焖土豆 +1 命 · 大碗变大 · 风扇减速",
                     accent = game.accent,
                     title = "哐哐开吃",
                     hideTag = true,
                     startLabel = "开吃！",
-                    perk = if (startLives > CATCH_START_LIVES) "初始多 ${startLives - CATCH_START_LIVES} 条命" else null,
+                    extra = {
+                        PreItemPicker(
+                            gameId = "catch",
+                            counts = itemCounts,
+                            armed = armedPre,
+                            onArm = { armPre(it) }
+                        )
+                    },
                     onStart = { startRun() }
                 )
             }
@@ -1347,10 +1424,15 @@ private fun RageArtWord(text: String, modifier: Modifier = Modifier) {
     val p = remember { Animatable(0f) }
     LaunchedEffect(Unit) { p.animateTo(1f, tween(320)) }
     val t = p.value
-    val big = text.length <= 3
-    val fs = if (big) 56.sp else 35.sp
-    val sc = 0.55f + 0.45f * t + if (big) 0.06f * t else 0f
+    val big = text.length <= 4
+    val fs = if (big) 62.sp else 40.sp
+    val sc = 0.5f + 0.5f * t + if (big) 0.06f * t else 0f
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        // 背后炸开一团火光，让暴走提示更醒目
+        GameArt(Modifier.fillMaxSize()) { u ->
+            drawCircle(Color(0xFFFFC83D).copy(alpha = 0.30f * t), radius = (90f + 30f * t) * u, center = Offset(50f * u, 46f * u))
+            drawCircle(Color(0xFFD9351E).copy(alpha = 0.22f * t), radius = (64f + 16f * t) * u, center = Offset(50f * u, 46f * u))
+        }
         Text(
             text,
             fontSize = fs,
@@ -1395,9 +1477,25 @@ internal fun EffectPill(text: String, color: Color) {
 /**
  * 掉什么：不同菜品分值固定，越到后期高分菜越多、黑暗料理越密；头 12 秒不扔黑暗料理。
  * variant：0 常规 · 1 大份多（换个零食的第一种口味）· 2 惊喜多（大碗/风扇/黄焖土豆都更常见，黑暗料理少一点）
+ * inRage：暴走期间只掉各种菜品（大份/加急权重拉满），不掉星星/土豆/大碗/风扇/黑暗料理
  */
-private fun rollKind(elapsedMs: Int, lives: Int, maxLives: Int, variant: Int): Int {
+private fun rollKind(elapsedMs: Int, lives: Int, maxLives: Int, variant: Int, inRage: Boolean = false): Int {
     val heat = (elapsedMs / HEAT_MS).coerceIn(0f, 1f)
+    if (inRage) {
+        val table = ArrayList<Pair<Int, Int>>()
+        fun add(k: Int, v: Float) { if (v > 0f) table.add(k to (v * 10f).toInt().coerceAtLeast(1)) }
+        add(K_DISH, 26f - heat * 10f)
+        add(K_BIG, 42f + heat * 14f + if (variant == 1) 8f else 0f)
+        add(K_RUSH, 36f + heat * 18f + if (variant == 1) 8f else 0f)
+        var total = 0
+        table.forEach { total += it.second }
+        var r = Random.nextInt(total)
+        for (row in table) {
+            r -= row.second
+            if (r < 0) return row.first
+        }
+        return K_DISH
+    }
     val early = elapsedMs < 12_000
     val table = ArrayList<Pair<Int, Int>>()
     fun add(k: Int, v: Float) {

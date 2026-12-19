@@ -83,6 +83,22 @@ private fun moleConfig(level: Int): Pair<Int, Int> {
     return ms to goal
 }
 
+/**
+ * 拍蒜的节奏曲线：前 6 关照旧；6 关之后改用对数增长 —— 每过一关只快一点点，越往后加得越少。
+ * 12 关的出怪间隔从原来的 ~242ms 放慢到 ~307ms，20 关以后仍只缓慢增长，不会越玩越慌。
+ */
+private fun molePace(level: Int): Pair<Float, Float> {
+    val lv = level.coerceAtLeast(1)
+    if (lv <= 6) {
+        val t = tuneOf(lv)
+        return t.speed to t.density
+    }
+    val over = (lv - 6).toFloat()
+    val speed = 1.15f + 0.40f * kotlin.math.ln(1f + over * 0.10f)
+    val density = 1.18f + 0.34f * kotlin.math.ln(1f + over * 0.08f)
+    return speed to density
+}
+
 private fun isGarlicKind(kind: Int): Boolean =
     kind == H_GARLIC || kind == H_PURPLE || kind == H_SOLO || kind == H_KING
 
@@ -107,7 +123,9 @@ fun TapGarlicScreen(
     bestLevel: Int,
     assist: AssistBridge,
     soundOn: Boolean,
-    perks: ArcadePerks,
+    onToggleSound: () -> Unit,
+    itemCounts: Map<String, Int>,
+    onConsumeItem: (String) -> Boolean,
     prevScoreIn: Int,
     onRunOver: (Int, Int) -> Boolean,
     onBack: () -> Unit
@@ -152,6 +170,11 @@ fun TapGarlicScreen(
     var clockMax by remember { mutableIntStateOf(0) }
     // 疯狂加时：最后 3 秒，每拍中一个蒜 +5 分并 +0.5s，最多延 3s
     var bonusAddedMs by remember { mutableIntStateOf(0) }
+    // 道具：开局前（铜铃 +4s / 金蒜种子必出金蒜）+ 局内（桃木拍清辣椒 / 酸梅汤冻结 4s）
+    var armedPre by remember { mutableStateOf(setOf<String>()) }
+    var runBonusMs by remember { mutableIntStateOf(0) }
+    var seedKingPending by remember { mutableStateOf(false) }
+    var freezeMs by remember { mutableIntStateOf(0) }
     // 本局累计的「差一点」数据
     val prevScore = remember { prevScoreIn }
     var comment by remember { mutableStateOf("") }
@@ -162,12 +185,38 @@ fun TapGarlicScreen(
     val scope = rememberCoroutineScope()
     val cfg = moleConfig(level)
 
-    /** 本关实际时长 = 基础时长 + 老板奖励 */
-    fun totalMs(lv: Int): Int = moleConfig(lv).first + perks.moleSec * 1000
+    /** 本关实际时长 = 基础时长 + 铜铃道具（本局每关多 4 秒） */
+    fun totalMs(lv: Int): Int = moleConfig(lv).first + runBonusMs
 
     fun dollTalk(text: String) {
         dollSay = text
         dollSayToken += 1
+    }
+
+    fun armPre(item: ArcadeItem) {
+        if (item.id in armedPre) return
+        if ((itemCounts[item.id] ?: 0) <= 0) return
+        // 先只在本页标记「备好」，真正开打（startRun）才扣道具：中途退出不亏
+        armedPre = armedPre + item.id
+    }
+
+    /** 局内道具 */
+    fun useItem(item: ArcadeItem) {
+        if (phase != GamePhase.PLAY) return
+        when (item.id) {
+            "ga_sweep" -> {
+                if (!onConsumeItem(item.id)) return
+                holes = holes.map { if (it.kind == H_PEPPER) Hole(0, 0) else it }
+                dollTalk("辣椒都拍扁啦！")
+                Sound.play(Sound.Cue.WOOD, force = soundOn)
+            }
+            "ga_tea" -> {
+                if (!onConsumeItem(item.id)) return
+                freezeMs += 4_000
+                dollTalk("嘶——透心凉！")
+                Sound.play(Sound.Cue.ITEM, force = soundOn)
+            }
+        }
     }
 
     /** 闹钟每局随机出现 0~2 次（小概率冒出来，看运气） */
@@ -191,6 +240,11 @@ fun TapGarlicScreen(
         val kingRate = if (lv >= 7 && kingCount < kingMax) {
             (0.03f + (lv - 7) * 0.012f).coerceAtMost(0.11f)
         } else 0f
+        // 金蒜种子：本局还没出过金蒜时，每次冒头 45% 概率直接塞一个（必出一次）
+        if (seedKingPending && Random.nextFloat() < 0.45f) {
+            seedKingPending = false
+            return H_KING
+        }
         val roll = Random.nextFloat()
         var acc = 0f
         acc += pepperRate; if (roll < acc) return H_PEPPER
@@ -203,6 +257,11 @@ fun TapGarlicScreen(
     }
 
     fun startRun() {
+        val armed = armedPre.filter { onConsumeItem(it) }.toSet()
+        armedPre = emptySet()
+        runBonusMs = if ("ga_bell" in armed) 4_000 else 0
+        seedKingPending = "ga_lucky" in armed
+        freezeMs = 0
         level = 1; score = 0; levelScore = 0; combo = 0; maxCombo = 0
         garlicHit = 0; purpleHit = 0; soloHit = 0; kingHit = 0; clockHit = 0; pepperHit = 0
         isNew = false; submitted = false
@@ -234,6 +293,7 @@ fun TapGarlicScreen(
         hitKind = List(9) { 0 }
         hitAt = List(9) { 0 }
         bonusAddedMs = 0
+        freezeMs = 0
         kingCount = 0
         kingMax = 1 + if (lv >= 11) 1 else 0
         clockCount = 0
@@ -290,7 +350,11 @@ fun TapGarlicScreen(
     }
 
     DisposableEffect(Unit) {
-        onDispose { Sound.stopAmbient() }
+        Sound.setScene(Sound.Scene.MOLE)
+        onDispose {
+            Sound.setScene(Sound.Scene.HOME)
+            Sound.stopAmbient()
+        }
     }
 
     fun passLevel() {
@@ -301,12 +365,13 @@ fun TapGarlicScreen(
         Sound.play(Sound.Cue.CLEAR, force = soundOn)
     }
 
-    // 倒计时
+    // 倒计时（酸梅汤冻结时先走冻结时间）
     LaunchedEffect(phase, level, runId) {
         if (phase != GamePhase.PLAY) return@LaunchedEffect
         while (leftMs > 0 && phase == GamePhase.PLAY) {
             delay(100)
-            leftMs = (leftMs - 100).coerceAtLeast(0)
+            if (freezeMs > 0) freezeMs = (freezeMs - 100).coerceAtLeast(0)
+            else leftMs = (leftMs - 100).coerceAtLeast(0)
         }
         if (phase == GamePhase.PLAY && leftMs <= 0) {
             if (levelScore >= moleConfig(level).second) passLevel() else finish()
@@ -319,9 +384,10 @@ fun TapGarlicScreen(
     LaunchedEffect(phase, level, runId) {
         if (phase != GamePhase.PLAY) return@LaunchedEffect
         val t = tuneOf(level)
+        val (paceSpeed, paceDensity) = molePace(level)
         while (phase == GamePhase.PLAY) {
-            val stayBase = (830f / t.speed).toLong().coerceAtLeast(300L)
-            val gap = (540f / (t.speed * t.density)).toLong().coerceAtLeast(180L)
+            val stayBase = (830f / paceSpeed).toLong().coerceAtLeast(300L)
+            val gap = (540f / (paceSpeed * paceDensity)).toLong().coerceAtLeast(180L)
             // 10 连后：所有蒜头提前 0.1 秒冒头（给「预判」的爽感，而不是一味加快速度）
             val lead = if (combo >= 10) 100L else 0L
             delay((gap - lead).coerceAtLeast(120L))
@@ -499,9 +565,13 @@ fun TapGarlicScreen(
             best = best,
             onBack = { exit() },
             level = if (phase == GamePhase.INTRO) 1 else level,
+            soundOn = soundOn,
+            onToggleSound = onToggleSound,
             hud = {
                 GameChip("第 $level 关", "$levelScore/${cfg.second}", accent = game.accent)
                 GameChip("剩余", "${(leftMs + 999) / 1000}s", alert = leftMs <= 8_000)
+                if (freezeMs > 0) GameChip("冻结", "${(freezeMs + 999) / 1000}s", accent = Color(0xFF3F7FA8))
+                InGameItemChips(gameId = "mole", counts = itemCounts, onUse = { useItem(it) })
                 Spacer(Modifier.weight(1f))
                 PopScore(
                     score = score,
@@ -511,6 +581,7 @@ fun TapGarlicScreen(
                     fontSize = 30
                 )
             },
+            fail = phase == GamePhase.OVER,
             overlay = when (phase) {
                 GamePhase.CLEAR -> {
                     {
@@ -550,7 +621,7 @@ fun TapGarlicScreen(
                 else -> null
             }
         ) {
-            if (phase == GamePhase.PLAY || phase == GamePhase.CLEAR) {
+            if (phase == GamePhase.PLAY || phase == GamePhase.CLEAR || phase == GamePhase.OVER) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -589,7 +660,14 @@ fun TapGarlicScreen(
                     accent = game.accent,
                     title = "拍它！",
                     startLabel = "抡起小手",
-                    perk = if (perks.any) "开局多 ${perks.moleSec} 秒" else null,
+                    extra = {
+                        PreItemPicker(
+                            gameId = "mole",
+                            counts = itemCounts,
+                            armed = armedPre,
+                            onArm = { armPre(it) }
+                        )
+                    },
                     onStart = { startRun() }
                 )
             }

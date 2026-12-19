@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.random.Random
 import com.cheffoodie.app.data.Sound
 
@@ -119,7 +121,9 @@ fun MenuMemoryScreen(
     bestLevel: Int,
     assist: AssistBridge,
     soundOn: Boolean,
-    perks: ArcadePerks,
+    onToggleSound: () -> Unit,
+    itemCounts: Map<String, Int>,
+    onConsumeItem: (String) -> Boolean,
     prevScoreIn: Int,
     onRunOver: (Int, Int) -> Boolean,
     onBack: () -> Unit
@@ -131,6 +135,14 @@ fun MenuMemoryScreen(
     var matched by remember { mutableStateOf(setOf<Int>()) }
     var hiddenPos by remember { mutableIntStateOf(-1) }
     var hiddenItem by remember { mutableStateOf<MenuItem?>(null) }
+    // 隐藏菜背面和普通菜一样；过了时间没人翻就自己翻开，但不加分
+    var hiddenAutoOpen by remember { mutableStateOf(false) }
+    // 道具：开局前（老花镜亮牌 / 温茶+8s）+ 局内（小抄自动配一对 / 沙漏冻结 5s）
+    var armedPre by remember { mutableStateOf(setOf<String>()) }
+    var runBonusMs by remember { mutableIntStateOf(0) }
+    var runPeekMs by remember { mutableIntStateOf(0) }
+    var peekAll by remember { mutableStateOf(false) }
+    var freezeMs by remember { mutableIntStateOf(0) }
     var moves by remember { mutableIntStateOf(0) }
     var misses by remember { mutableIntStateOf(0) }
     var score by remember { mutableIntStateOf(0) }
@@ -160,7 +172,39 @@ fun MenuMemoryScreen(
 
     val cfg = memoryConfig(level)
     val pairs = cfg.first
-    val totalMs = cfg.second * 1000 + perks.memorySec * 1000
+    val totalMs = cfg.second * 1000 + runBonusMs
+    val scope = rememberCoroutineScope()
+
+    fun armPre(item: ArcadeItem) {
+        if (item.id in armedPre) return
+        if ((itemCounts[item.id] ?: 0) <= 0) return
+        // 先只在本页标记「备好」，真正开打（startRun）才扣道具：中途退出不亏
+        armedPre = armedPre + item.id
+    }
+
+    /** 局内道具：小抄（自动配一对）/ 沙漏（冻结耐心条 5 秒） */
+    fun useItem(item: ArcadeItem) {
+        if (phase != GamePhase.PLAY) return
+        when (item.id) {
+            "mm_note" -> {
+                if (flipped.isNotEmpty()) return
+                val busy = matched + hiddenPos
+                val cand = deck.indices.filter { it !in busy }
+                val pair = cand.firstOrNull { a -> cand.any { b -> b != a && deck.getOrNull(b) == deck.getOrNull(a) } }
+                    ?.let { a -> a to cand.first { b -> b != a && deck.getOrNull(b) == deck.getOrNull(a) } }
+                    ?: return
+                if (!onConsumeItem(item.id)) return
+                flipped = listOf(pair.first, pair.second)
+                guestSay = "（小抄递上去了）"
+            }
+            "mm_hush" -> {
+                if (!onConsumeItem(item.id)) return
+                freezeMs += 5_000
+                guestSay = "（客人愣了一下）"
+                Sound.play(Sound.Cue.ITEM, force = soundOn)
+            }
+        }
+    }
 
     fun pairCount(s: Set<Int>): Int = s.count { it != hiddenPos } / 2
 
@@ -184,16 +228,30 @@ fun MenuMemoryScreen(
         misses = 0
         levelScore = 0
         chain = 0
-        leftMs = memoryConfig(lv).second * 1000 + perks.memorySec * 1000
+        leftMs = memoryConfig(lv).second * 1000 + runBonusMs
         timedOut = false
+        hiddenAutoOpen = false
+        freezeMs = 0
         guestSay = "老板，我今天想吃这几样！"
         runId += 1
         fireToken += 1
+        // 老花镜：每关开局先亮一遍牌面
+        peekAll = runPeekMs > 0
+        if (runPeekMs > 0) {
+            scope.launch {
+                delay(runPeekMs.toLong())
+                peekAll = false
+            }
+        }
         Sound.play(Sound.Cue.IGNITE, force = soundOn)
         phase = GamePhase.PLAY
     }
 
     fun startRun() {
+        val armed = armedPre.filter { onConsumeItem(it) }.toSet()
+        armedPre = emptySet()
+        runBonusMs = if ("mm_tea" in armed) 8_000 else 0
+        runPeekMs = if ("mm_glasses" in armed) 1_500 else 0
         level = 1
         score = 0
         isNew = false
@@ -248,7 +306,7 @@ fun MenuMemoryScreen(
 
     /** 搭子点头了：这一关的牌原样留着，补一段时间接着记 */
     fun revive() {
-        leftMs = (memoryConfig(level).second * 600 + perks.memorySec * 1000).coerceAtLeast(12_000)
+        leftMs = (memoryConfig(level).second * 600 + runBonusMs).coerceAtLeast(12_000)
         timedOut = false
         guestSay = "老板说他马上就好！"
         phase = GamePhase.PLAY
@@ -266,14 +324,21 @@ fun MenuMemoryScreen(
     LaunchedEffect(phase) {
         if (phase == GamePhase.PLAY) Sound.startAmbient(force = soundOn) else Sound.stopAmbient()
     }
-    DisposableEffect(Unit) { onDispose { Sound.stopAmbient() } }
+    DisposableEffect(Unit) {
+        Sound.setScene(Sound.Scene.MEMORY)
+        onDispose {
+            Sound.setScene(Sound.Scene.HOME)
+            Sound.stopAmbient()
+        }
+    }
 
-    // 计时
+    // 计时（沙漏冻结时先走冻结时间）
     LaunchedEffect(runId, phase) {
         if (phase != GamePhase.PLAY) return@LaunchedEffect
         while (phase == GamePhase.PLAY && leftMs > 0) {
             delay(100)
-            leftMs = (leftMs - 100).coerceAtLeast(0)
+            if (freezeMs > 0) freezeMs = (freezeMs - 100).coerceAtLeast(0)
+            else leftMs = (leftMs - 100).coerceAtLeast(0)
         }
         if (phase == GamePhase.PLAY && leftMs <= 0) {
             edgeFlashToken += 1
@@ -343,12 +408,22 @@ fun MenuMemoryScreen(
         }
     }
 
+    // 隐藏菜一直没人翻：约 15 秒自己翻开（不加分）
+    LaunchedEffect(phase, level, runId, hiddenPos) {
+        if (phase != GamePhase.PLAY || hiddenPos < 0) return@LaunchedEffect
+        delay(15_000)
+        if (phase == GamePhase.PLAY && hiddenPos >= 0 && hiddenPos !in matched && !hiddenAutoOpen) {
+            hiddenAutoOpen = true
+            guestSay = "咦，那份隐藏菜自己翻过来了～"
+        }
+    }
+
     fun tapCard(i: Int) {
-        if (phase != GamePhase.PLAY) return
+        if (phase != GamePhase.PLAY || peekAll) return
         if (flipped.size >= 2) return
         // 今日隐藏菜：翻到就加钱，不占配对数，不影响过关
         if (i == hiddenPos) {
-            if (i in matched) return
+            if (i in matched || hiddenAutoOpen) return
             matched = matched + i
             score += HIDDEN_BONUS
             levelScore += HIDDEN_BONUS
@@ -380,12 +455,17 @@ fun MenuMemoryScreen(
             best = best,
             onBack = { exit() },
             level = level,
+            soundOn = soundOn,
+            onToggleSound = onToggleSound,
             hud = {
                 GameChip("第 $level 关", "${pairCount(matched)}/$pairs", accent = game.accent)
                 GameChip("时间", "${(leftMs + 999) / 1000}s", alert = leftMs <= 10_000)
+                if (freezeMs > 0) GameChip("冻结", "${(freezeMs + 999) / 1000}s", accent = Color(0xFF3F7FA8))
+                InGameItemChips(gameId = "memory", counts = itemCounts, onUse = { useItem(it) })
                 Spacer(Modifier.weight(1f))
                 PopScore(score = score, popToken = popToken, combo = chain, accent = game.accent, fontSize = 30)
             },
+            fail = phase == GamePhase.OVER,
             overlay = when (phase) {
                 GamePhase.CLEAR -> {
                     {
@@ -422,7 +502,7 @@ fun MenuMemoryScreen(
                 else -> null
             }
         ) {
-            if (phase == GamePhase.PLAY || phase == GamePhase.CLEAR) {
+            if (phase == GamePhase.PLAY || phase == GamePhase.CLEAR || phase == GamePhase.OVER) {
                 Column(Modifier.weight(1f)) {
                     // 客人耐心条（面条式）+ 客人心情表情
                     Row(
@@ -483,7 +563,7 @@ fun MenuMemoryScreen(
                         }
                     }
                     Spacer(Modifier.height(6.dp))
-                    if (hiddenPos >= 0 && hiddenPos !in matched) {
+                    if (hiddenPos >= 0 && hiddenPos !in matched && !hiddenAutoOpen) {
                         Text(
                             "✨ 桌面多了一张「今日隐藏菜」彩蛋牌 · 翻到 +$HIDDEN_BONUS 分",
                             fontSize = 10.sp,
@@ -492,6 +572,15 @@ fun MenuMemoryScreen(
                         )
                         Spacer(Modifier.height(2.dp))
                     }
+                    if (peekAll) {
+                        Text(
+                            "老花镜：先看一眼牌面…",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF3F7FA8),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp)
+                        )
+                    }
                     MemoryBoard(
                         deck = deck,
                         flipped = flipped,
@@ -499,6 +588,8 @@ fun MenuMemoryScreen(
                         hiddenPos = hiddenPos,
                         hiddenItem = hiddenItem,
                         accent = game.accent,
+                        peekAll = peekAll,
+                        hiddenAutoOpen = hiddenAutoOpen,
                         modifier = Modifier.weight(1f)
                     ) { tapCard(it) }
                 }
@@ -510,7 +601,14 @@ fun MenuMemoryScreen(
                     accent = game.accent,
                     title = "老板，点菜！",
                     startLabel = "亮牌吧",
-                    perk = if (perks.any) "每关多 ${perks.memorySec} 秒" else null,
+                    extra = {
+                        PreItemPicker(
+                            gameId = "memory",
+                            counts = itemCounts,
+                            armed = armedPre,
+                            onArm = { armPre(it) }
+                        )
+                    },
                     onStart = { startRun() }
                 )
             }
@@ -530,6 +628,8 @@ private fun MemoryBoard(
     hiddenPos: Int,
     hiddenItem: MenuItem?,
     accent: Color,
+    peekAll: Boolean = false,
+    hiddenAutoOpen: Boolean = false,
     modifier: Modifier = Modifier,
     onTap: (Int) -> Unit
 ) {
@@ -554,8 +654,9 @@ private fun MemoryBoard(
                             MemoryCard(
                                 item = item ?: MENU_POOL[0],
                                 hidden = hidden,
-                                open = i in flipped || i in matched,
+                                open = peekAll || i in flipped || i in matched || (hidden && hiddenAutoOpen),
                                 done = i in matched,
+                                hiddenNoBonus = hidden && hiddenAutoOpen && i !in matched,
                                 accent = accent,
                                 modifier = Modifier.weight(1f).fillMaxHeight()
                             ) { onTap(i) }
@@ -575,6 +676,7 @@ private fun MemoryCard(
     hidden: Boolean,
     open: Boolean,
     done: Boolean,
+    hiddenNoBonus: Boolean = false,
     accent: Color,
     modifier: Modifier = Modifier,
     onTap: () -> Unit
@@ -588,16 +690,15 @@ private fun MemoryCard(
             .background(
                 when {
                     hidden && done -> Color(0xFFFFF6D6)
-                    hidden -> Color(0xFFE8CFA0)
                     done -> Tokens.GreenSoft
                     open -> Color.White
-                    else -> Color(0xFFD9BE9E)
+                    else -> Color(0xFFD9BE9E)   // 隐藏菜背面与普通牌一模一样
                 }
             )
             .border(
-                if (hidden && !done) 1.6.dp else 1.2.dp,
+                if (hidden && done) 1.6.dp else 1.2.dp,
                 when {
-                    hidden && !done -> Color(0xFFD9A61E)
+                    hidden && done -> Color(0xFFD9A61E)
                     done -> Tokens.Green.copy(alpha = 0.42f)
                     open -> accent.copy(alpha = 0.34f)
                     else -> Color(0xFFD3B997)
@@ -608,18 +709,18 @@ private fun MemoryCard(
         contentAlignment = Alignment.Center
     ) {
         if (flip <= 90f) {
-            // 背面：压暗的菜牌，中间一个淡淡的「菜」；隐藏菜背面带点金光
+            // 背面：压暗的菜牌，中间一个淡淡的「菜」——隐藏菜也完全一样，保持神秘
             Box(
                 Modifier.fillMaxSize().padding(7.dp).clip(RoundedCornerShape(9.dp))
-                    .background(if (hidden) Color(0x33D9A61E) else Color(0x1FFFFFFF))
-                    .border(1.dp, if (hidden) Color(0x66D9A61E) else Color(0x33FFFFFF), RoundedCornerShape(9.dp)),
+                    .background(Color(0x1FFFFFFF))
+                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(9.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    if (hidden) "✨" else "菜",
-                    fontSize = if (hidden) 17.sp else 15.sp,
+                    "菜",
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (hidden) Color(0xFFB8860B) else Tokens.InkFaint.copy(alpha = 0.62f)
+                    color = Tokens.InkFaint.copy(alpha = 0.62f)
                 )
             }
         } else {
@@ -674,15 +775,15 @@ private fun MemoryCard(
             }
             if (hidden) {
                 Text(
-                    "隐藏菜 +$HIDDEN_BONUS",
+                    if (hiddenNoBonus) "隐藏菜·自己翻开" else "隐藏菜 +$HIDDEN_BONUS",
                     fontSize = 7.5.sp,
                     fontWeight = FontWeight.Black,
-                    color = Color(0xFF9A5B12),
+                    color = if (hiddenNoBonus) Tokens.InkFaint else Color(0xFF9A5B12),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 2.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(Color(0xFFFFE9A8))
+                        .background(if (hiddenNoBonus) Color(0xFFEDE4D6) else Color(0xFFFFE9A8))
                         .padding(horizontal = 5.dp, vertical = 0.5.dp)
                 )
             }

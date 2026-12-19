@@ -435,6 +435,7 @@ fun AppField(
     placeholder: String,
     modifier: Modifier = Modifier,
     singleLine: Boolean = true,
+    maxLines: Int = if (singleLine) 1 else 5,
     enabled: Boolean = true,
     keyboard: androidx.compose.ui.text.input.KeyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
     textSize: Int = 16,
@@ -446,6 +447,7 @@ fun AppField(
         value = value,
         onValueChange = onValueChange,
         singleLine = singleLine,
+        maxLines = maxLines,
         enabled = enabled,
         textStyle = androidx.compose.ui.text.TextStyle(
             color = Tokens.Ink,
@@ -462,9 +464,9 @@ fun AppField(
                 BorderStroke(1.4.dp, if (focused) Tokens.Tomato.copy(alpha = 0.55f) else Color.Transparent),
                 RoundedCornerShape(Tokens.RBtn)
             )
-            .padding(horizontal = 16.dp, vertical = 15.dp),
+            .padding(horizontal = 16.dp, vertical = if (singleLine) 15.dp else 11.dp),
         decorationBox = { inner ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top) {
                 Box(Modifier.weight(1f)) {
                     if (value.isEmpty()) {
                         Text(placeholder, color = Tokens.InkFaint, fontSize = textSize.sp)

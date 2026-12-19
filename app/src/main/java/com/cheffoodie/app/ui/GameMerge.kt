@@ -189,7 +189,9 @@ fun MergePotScreen(
     bestLevel: Int,
     assist: AssistBridge,
     soundOn: Boolean,
-    perks: ArcadePerks,
+    onToggleSound: () -> Unit,
+    itemCounts: Map<String, Int>,
+    onConsumeItem: (String) -> Boolean,
     prevScoreIn: Int,
     onRunOver: (Int, Int) -> Boolean,
     onBack: () -> Unit
@@ -209,12 +211,15 @@ fun MergePotScreen(
     var showChain by remember { mutableStateOf(false) }
     // 单关计时：1 分钟起手，合成加时
     var leftMs by remember { mutableIntStateOf(START_MS) }
+    var runTotalMs by remember { mutableIntStateOf(START_MS) }
+    // 开局前道具：点一下备好，开始本局时结算生效
+    var armedPre by remember { mutableStateOf(setOf<String>()) }
     var runId by remember { mutableIntStateOf(0) }
     var fireToken by remember { mutableIntStateOf(0) }
     var timePop by remember { mutableIntStateOf(0) }
     var timePopText by remember { mutableStateOf("") }
-    // 撤销：每次开局有（1 + 老板节点数）次；进局前也先按奖励显示
-    var undoLeft by remember { mutableIntStateOf(perks.mergeUndo) }
+    // 撤销：每次开局 1 次（双拼铲道具可局内 +2）
+    var undoLeft by remember { mutableIntStateOf(1) }
     var undoBoard by remember { mutableStateOf<IntArray?>(null) }
     var undoScore by remember { mutableIntStateOf(0) }
     var undoTime by remember { mutableIntStateOf(0) }
@@ -233,19 +238,37 @@ fun MergePotScreen(
         board = b
     }
 
+    fun armPre(item: ArcadeItem) {
+        if (item.id in armedPre) return
+        if ((itemCounts[item.id] ?: 0) <= 0) return
+        // 先只在本页标记「备好」，真正开打（startRun）才扣道具：中途退出不亏
+        armedPre = armedPre + item.id
+    }
+
     fun startRun() {
+        val armed = armedPre.filter { onConsumeItem(it) }.toSet()
+        armedPre = emptySet()
         score = 0
         isNew = false; submitted = false
         burstLevel = 0; burstBonus = 0; chainPop = 0
         mergeFx = emptyList()
         assistUsed = false
-        leftMs = START_MS
-        undoLeft = perks.mergeUndo
+        // 小金钟：开局多 15 秒
+        runTotalMs = START_MS + if ("mg_clock" in armed) 15_000 else 0
+        leftMs = runTotalMs
+        undoLeft = 1
         undoBoard = null
         mergeCount = 0
         timePopText = ""
         if (assist.state == "ok") assist.consume()
         boardSetup()
+        // 锦鲤砧板：开局白送一块 4 级鸡腿
+        if ("mg_lucky" in armed) {
+            val b = board.copyOf()
+            val free = b.indices.filter { b[it] == 0 }
+            if (free.isNotEmpty()) b[free.random()] = CHICKEN_LEVEL
+            board = b
+        }
         runId += 1
         fireToken += 1
         Sound.play(Sound.Cue.IGNITE, force = soundOn)
@@ -305,7 +328,11 @@ fun MergePotScreen(
         if (phase == GamePhase.PLAY) Sound.startAmbient(force = soundOn) else Sound.stopAmbient()
     }
     DisposableEffect(Unit) {
-        onDispose { Sound.stopAmbient() }
+        Sound.setScene(Sound.Scene.MERGE)
+        onDispose {
+            Sound.setScene(Sound.Scene.HOME)
+            Sound.stopAmbient()
+        }
     }
     LowTimeTicker(leftMs = leftMs, soundOn = soundOn, thresholdMs = 8000)
 
@@ -356,6 +383,28 @@ fun MergePotScreen(
         }
         if (stuck(nb)) {
             finish(stuckBoard = true)
+        }
+    }
+
+    /** 局内道具：清盘小铲（铲掉一块最低级食材）/ 双拼铲（+2 撤销） */
+    fun useItem(item: ArcadeItem) {
+        if (phase != GamePhase.PLAY) return
+        when (item.id) {
+            "mg_sweep" -> {
+                val b = board.copyOf()
+                val minLv = b.filter { it > 0 }.minOrNull() ?: return
+                if (!onConsumeItem(item.id)) return
+                b[b.indexOf(minLv)] = 0
+                board = b
+                mergeFx = emptyList()
+                chainPop = 0
+                Sound.play(Sound.Cue.WOOD, force = soundOn)
+            }
+            "mg_ext" -> {
+                if (!onConsumeItem(item.id)) return
+                undoLeft += 2
+                Sound.play(Sound.Cue.ITEM, force = soundOn)
+            }
         }
     }
 
@@ -423,6 +472,8 @@ fun MergePotScreen(
             best = best,
             onBack = { exit() },
             level = 0,
+            soundOn = soundOn,
+            onToggleSound = onToggleSound,
             hud = {
                 GameChip("最高", POT_LABELS[(topLevel(board) - 1).coerceIn(0, MAX_LEVEL - 1)], accent = game.accent)
                 HudToolButton(
@@ -431,6 +482,7 @@ fun MergePotScreen(
                     accent = game.accent
                 ) { undo() }
                 HudToolButton(text = "进化链", enabled = true, accent = game.accent) { showChain = true }
+                InGameItemChips(gameId = "merge", counts = itemCounts, onUse = { useItem(it) })
                 Spacer(Modifier.weight(1f))
                 PopScore(
                     score = score,
@@ -440,6 +492,7 @@ fun MergePotScreen(
                     fontSize = 32
                 )
             },
+            fail = phase == GamePhase.OVER,
             overlay = when {
                 showChain -> {
                     { MergeChainSheet(game = game, currentTop = topLevel(board), onClose = { showChain = false }) }
@@ -475,7 +528,7 @@ fun MergePotScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    NoodleTimerBar(leftMs = leftMs, totalMs = START_MS, accent = game.accent, modifier = Modifier.weight(1f))
+                    NoodleTimerBar(leftMs = leftMs, totalMs = runTotalMs, accent = game.accent, modifier = Modifier.weight(1f))
                     Text(
                         "${(leftMs + 999) / 1000}s",
                         fontSize = 13.sp,
@@ -505,7 +558,14 @@ fun MergePotScreen(
                     accent = game.accent,
                     title = "凑条大龙虾？",
                     startLabel = "开合！",
-                    perk = if (perks.any) "可撤销 ${perks.mergeUndo} 次" else null,
+                    extra = {
+                        PreItemPicker(
+                            gameId = "merge",
+                            counts = itemCounts,
+                            armed = armedPre,
+                            onArm = { armPre(it) }
+                        )
+                    },
                     onStart = { startRun() }
                 )
             }

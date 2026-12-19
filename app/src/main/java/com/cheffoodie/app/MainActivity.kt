@@ -48,10 +48,12 @@ class MainActivity : ComponentActivity() {
                         permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 }
-                LaunchedEffect(openChatRequest) {
-                    if (openChatRequest) {
+                // 等厨房信息读出来再跳：冷启动点通知时首帧 kitchen 可能还没就位，
+                // 以前这里直接 if 判断失败就把请求吞了，表现为「点了通知没进聊天页」。
+                LaunchedEffect(openChatRequest, vm.kitchen.code) {
+                    if (openChatRequest && vm.kitchen.code.isNotBlank()) {
                         openChatRequest = false
-                        if (vm.kitchen.code.isNotBlank()) vm.openChat()
+                        vm.openChat()
                     }
                 }
                 AppRoot(vm)

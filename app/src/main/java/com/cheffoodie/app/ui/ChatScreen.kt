@@ -57,6 +57,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.cheffoodie.app.AppViewModel
 import com.cheffoodie.app.data.ChatCrypto
 import com.cheffoodie.app.data.ChatMessage
@@ -102,7 +104,7 @@ private sealed interface ChatRow {
 fun ChatScreen(vm: AppViewModel) {
     val isChef = vm.role == Role.CHEF
     val otherName = if (isChef) "吃货" else (vm.kitchen.chefName.ifBlank { "厨神" })
-    var draft by remember { mutableStateOf("") }
+    val draft = vm.chatDraft
     var panel by remember { mutableStateOf("") }        // "" / "emoji" / "sticker"
     var showQuick by remember { mutableStateOf(vm.chatQuick) }
     val listState = rememberLazyListState()
@@ -279,7 +281,7 @@ fun ChatScreen(vm: AppViewModel) {
             EmojiPanel(
                 mode = panel,
                 onMode = { panel = it },
-                onEmoji = { e -> if (draft.length < 290) draft += e },
+                onEmoji = { e -> if (draft.length < 490) vm.chatDraft = draft + e },
                 onSticker = { s ->
                     vm.sendSticker(s)
                     panel = ""
@@ -292,8 +294,8 @@ fun ChatScreen(vm: AppViewModel) {
             Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.Bottom
         ) {
             Box(
                 Modifier
@@ -309,8 +311,10 @@ fun ChatScreen(vm: AppViewModel) {
             Box(Modifier.weight(1f)) {
                 AppField(
                     value = draft,
-                    onValueChange = { if (it.length <= 300) draft = it },
-                    placeholder = "说点什么…",
+                    onValueChange = { if (it.length <= 500) vm.chatDraft = it },
+                    placeholder = "说点什么…（可换行）",
+                    singleLine = false,
+                    maxLines = 5,
                     textSize = 15
                 )
             }
@@ -335,7 +339,7 @@ fun ChatScreen(vm: AppViewModel) {
                     .background(if (draft.isBlank()) Tokens.SurfaceDeep else Tokens.Tomato)
                     .clickable(enabled = draft.isNotBlank()) {
                         vm.sendText(draft)
-                        draft = ""
+                        vm.chatDraft = ""
                         panel = ""
                     },
                 contentAlignment = Alignment.Center
@@ -595,6 +599,7 @@ private fun ChatPhoto(
     kitchenCode: String
 ) {
     val path = msg.photo
+    var zoom by remember { mutableStateOf(false) }
     val bmp by produceState<ImageBitmap?>(path?.let { chatPhotoCache.get(it) }, path) {
         if (path != null && value == null) {
             value = withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -641,15 +646,18 @@ private fun ChatPhoto(
             }
             androidx.compose.foundation.Image(
                 bitmap = image,
-                contentDescription = null,
-                modifier = Modifier.size(w, h),
+                contentDescription = "聊天图片，点一下看大图",
+                modifier = Modifier.size(w, h).clickable { zoom = true },
                 contentScale = ContentScale.Crop
             )
+            if (zoom) {
+                PhotoZoom(path ?: "", image, photoUrl, photoKey, kitchenCode, onClose = { zoom = false })
+            }
         }
     }
 }
 
-private fun loadChatPhoto(url: String, key: ByteArray?, code: String): ImageBitmap? = runCatching {
+private fun loadChatPhoto(url: String, key: ByteArray?, code: String, sample: Int = 2): ImageBitmap? = runCatching {
     val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
     conn.connectTimeout = 8000
     conn.readTimeout = 12000
@@ -657,9 +665,48 @@ private fun loadChatPhoto(url: String, key: ByteArray?, code: String): ImageBitm
     // 新图是密文，旧图是明文：解不开就按原样解码，别让历史图片变成一块灰
     val bytes = if (key != null) ChatCrypto.openBytes(raw, key, code) ?: raw else raw
     android.graphics.BitmapFactory.decodeByteArray(
-        bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
+        bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
     )?.asImageBitmap()
 }.getOrNull()
+
+/** 点聊天里的图 → 全屏看大图；先拿缩略图顶着，高清版解开就替换，点任意处关闭 */
+@Composable
+private fun PhotoZoom(
+    path: String,
+    thumb: ImageBitmap,
+    photoUrl: (String) -> String,
+    photoKey: () -> ByteArray?,
+    kitchenCode: String,
+    onClose: () -> Unit
+) {
+    val full by produceState<ImageBitmap?>(null, path) {
+        value = withContext(kotlinx.coroutines.Dispatchers.IO) {
+            loadChatPhoto(photoUrl(path), photoKey(), kitchenCode, sample = 1)
+        }
+    }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color(0xFF101010).copy(alpha = 0.96f))
+                .clickable { onClose() },
+            contentAlignment = Alignment.Center
+        ) {
+            androidx.compose.foundation.Image(
+                bitmap = full ?: thumb,
+                contentDescription = "大图",
+                modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 36.dp),
+                contentScale = ContentScale.Fit
+            )
+            Text(
+                if (full == null) "点任意处关闭 · 正在加载高清…" else "点任意处关闭",
+                fontSize = 12.sp,
+                color = Color.White.copy(alpha = 0.8f),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp)
+            )
+        }
+    }
+}
 
 // ---------- 表情面板 ----------
 

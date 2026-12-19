@@ -32,8 +32,11 @@ import com.cheffoodie.app.data.Stock
 import com.cheffoodie.app.data.Sound
 import com.cheffoodie.app.data.Usage
 import com.cheffoodie.app.ui.Banner
-import com.cheffoodie.app.ui.DAILY_NODES
-import com.cheffoodie.app.ui.DAILY_TARGET
+import com.cheffoodie.app.ui.ArcadeItem
+import com.cheffoodie.app.ui.NODE_NAMES
+import com.cheffoodie.app.ui.nodesForRevenue
+import com.cheffoodie.app.ui.stageRewardSummary
+import com.cheffoodie.app.ui.stageRewards
 import com.cheffoodie.app.ui.arcadeRevenue
 import com.cheffoodie.app.ui.Glyph
 import com.cheffoodie.app.ui.Tokens
@@ -142,6 +145,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 正在引用哪一条（点「引用」后挂在输入框上方） */
     var replyTarget by mutableStateOf<ChatMessage?>(null)
 
+    /** 输入框草稿：退出去再回来还在，不怕手滑按错（发送后清空） */
+    var chatDraft by mutableStateOf("")
+
     /** 快捷招呼语收不收起来 */
     var chatQuick by mutableStateOf(store.chatQuick)
         private set
@@ -236,6 +242,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var arcadeLast by mutableStateOf(store.loadArcadeLast())
         private set
 
+    /** 消耗性道具库存：{道具 id: 数量}，跨天保留 */
+    var arcadeItems by mutableStateOf(store.loadArcadeItems())
+        private set
+
+    /** 用掉一个道具：库存里有才扣，返回是否扣成功 */
+    fun consumeItem(id: String): Boolean {
+        val have = arcadeItems[id] ?: 0
+        if (have <= 0) return false
+        arcadeItems = arcadeItems + (id to (have - 1))
+        store.saveArcadeItems(arcadeItems)
+        return true
+    }
+
+    fun itemCount(id: String): Int = arcadeItems[id] ?: 0
+
     fun lastScoreOf(gameId: String): Int = arcadeLast[gameId] ?: 0
 
     fun bestOf(gameId: String): Int = arcadeBest[gameId] ?: 0
@@ -250,9 +271,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         arcadeLast = arcadeLast + (gameId to score)
         store.saveArcadeLast(arcadeLast)
         val nv = dailyRevenue + arcadeRevenue(gameId, score)
-        val nn = ((nv.toLong() * DAILY_NODES) / DAILY_TARGET).toInt().coerceIn(0, DAILY_NODES)
+        val nn = maxOf(dailyNodes, nodesForRevenue(nv))
+        val beforeN = dailyNodes
         dailyRevenue = nv
-        dailyNodes = maxOf(dailyNodes, nn)
+        if (nn > beforeN) {
+            // 新跨过的节点：按当天配置给四个游戏各发消耗性道具（1-3 个，越强越少）
+            val key = store.todayKeyString()
+            val bag = HashMap(arcadeItems)
+            val granted = ArrayList<String>()
+            for (st in (beforeN + 1)..nn) {
+                stageRewards(st, key).forEach { (item, qty) ->
+                    bag[item.id] = (bag[item.id] ?: 0) + qty
+                    granted.add("${item.name}×$qty")
+                }
+            }
+            arcadeItems = bag
+            store.saveArcadeItems(arcadeItems)
+            if (granted.isNotEmpty()) {
+                showBanner(
+                    Banner(
+                        ++bannerSeq,
+                        "老板发道具啦：「${NODE_NAMES[(nn - 1).coerceIn(0, 3)]}」达成",
+                        granted.joinToString(" · "),
+                        Tokens.Green,
+                        Glyph.Check
+                    )
+                )
+            }
+        }
+        dailyNodes = nn
         store.saveDailyRevenue(dailyRevenue, dailyNodes)
         if (score > (arcadeBest[gameId] ?: 0)) {
             arcadeBest = arcadeBest + (gameId to score)
@@ -1324,29 +1371,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         pass = if (kitchen.code.isBlank()) "" else store.loadPass(kitchen.code)
     }
 
+    /** 拉取期间又来了新消息：这次拉完再补拉一次，别把新消息吞掉 */
+    private var chatRefreshQueued = false
+
     /** 增量拉取：只取 seq 大于本机游标的部分，拿到密文就地解开再落盘 */
     fun refreshChat(onDone: (() -> Unit)? = null) {
         val c = cloud
         val code = kitchen.code
         if (c == null || code.isBlank()) { onDone?.invoke(); return }
-        if (chatLoading) { onDone?.invoke(); return }
+        if (chatLoading) { chatRefreshQueued = true; onDone?.invoke(); return }
         chatLoading = true
         viewModelScope.launch {
             try {
-                val key = ensureChatKey()
-                val cursor = chat.maxOfOrNull { it.seq } ?: 0L
-                val res = c.fetchChat(code, cursor)
-                if (res != null) {
-                    val (seq, list) = res
-                    if (list.isNotEmpty()) {
-                        val plain = list.map { decryptOne(it, key, code) }
-                        chat = (chat + plain).distinctBy { it.id }.sortedBy { it.at }
-                        store.saveChat(code, chat)
+                var rounds = 0
+                do {
+                    chatRefreshQueued = false
+                    val key = ensureChatKey()
+                    val cursor = chat.maxOfOrNull { it.seq } ?: 0L
+                    val res = c.fetchChat(code, cursor)
+                    if (res != null) {
+                        val (seq, list) = res
+                        if (list.isNotEmpty()) {
+                            val plain = list.map { decryptOne(it, key, code) }
+                            chat = (chat + plain).distinctBy { it.id }.sortedBy { it.at }
+                            store.saveChat(code, chat)
+                        }
+                        if (seq > serverChatSeq) serverChatSeq = seq
                     }
-                    if (seq > serverChatSeq) serverChatSeq = seq
-                }
+                    rounds += 1
+                } while (chatRefreshQueued && rounds < 3)
             } finally {
                 chatLoading = false
+                chatRefreshQueued = false
                 // 正站在聊天页：拉下来的就算看过了，红点别自己亮着
                 if (current is Route.Chat) markChatSeen()
                 onDone?.invoke()
@@ -1818,10 +1874,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         // 聊天：只比对序号，内容走独立接口。
         // 有新消息就增量拉一次（哪怕不在聊天页）—— 否则首页红点永远不亮。
-        if (st.chatSeq > serverChatSeq) {
-            serverChatSeq = st.chatSeq
-            refreshChat()
-        }
+        // 这里只负责触发，不提前推进 serverChatSeq：拉取成功才推进，失败了 2 秒后的轮询会再试，
+        // 避免「轮询说有新消息 → 拉取刚好失败/撞上正在拉 → 游标却被吞掉 → 界面一直看不到」。
+        if (st.chatSeq > serverChatSeq) refreshChat()
         cookStates = st.cook
         // 成绩榜跟着轮询走：谁破了纪录，这边两秒内就能看到
         if (st.arcade.isNotEmpty()) arcadeBoard = st.arcade

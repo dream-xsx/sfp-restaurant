@@ -35,6 +35,70 @@ object Sound {
         WOOD, POP, GARLIC, CHILI, CHOP, COVER, NEXT, IGNITE, TICK, GOLD
     }
 
+    /** 音效场景：各小游戏用同一套拟声库，但按场景变调/滤波/加回声，各有音色特色。 */
+    enum class Scene { HOME, MERGE, MOLE, MEMORY, CATCH }
+
+    private var scene: Scene = Scene.HOME
+
+    /** 每个场景的音色：pitch 变调（<1 更闷更沉，>1 更脆更亮）、lp 一阶低通（1=不滤）、gain 增益、echo 短回声 */
+    private class Style(val pitch: Float, val lp: Float, val gain: Float, val echo: Float)
+
+    private fun styleFor(s: Scene): Style? = when (s) {
+        Scene.HOME -> null
+        // 合成大龙虾：暖而圆润的「啵」，略沉一点，像砂锅里的咕嘟
+        Scene.MERGE -> Style(0.93f, 0.34f, 0.95f, 0f)
+        // 拍蒜：木杵闷响，更低更厚，带点木头共鸣
+        Scene.MOLE -> Style(0.82f, 0.46f, 1.02f, 0f)
+        // 记菜单：干净清亮的小铃铛/翻纸声
+        Scene.MEMORY -> Style(1.16f, 1f, 0.88f, 0.14f)
+        // 哐哐吃：脆生生、带一点弹性的气泡回声
+        Scene.CATCH -> Style(1.30f, 1f, 0.92f, 0.30f)
+    }
+
+    @Synchronized
+    fun setScene(s: Scene) {
+        if (scene != s) {
+            scene = s
+            shapedCache.clear()
+        }
+    }
+
+    private val shapedCache = HashMap<Cue, ShortArray>()
+
+    @Synchronized
+    private fun shaped(cue: Cue): ShortArray = shapedCache.getOrPut(cue) {
+        val pcm = cache.getOrPut(cue) { render(cue) }
+        val st = styleFor(scene)
+        if (st == null) pcm else shape(pcm, st)
+    }
+
+    private fun shape(pcm: ShortArray, st: Style): ShortArray {
+        // 变调：线性插值重采样（音高变化会连带改变时长，对短音效正好像「更脆/更慢」）
+        val n = (pcm.size / st.pitch).toInt().coerceAtLeast(1)
+        val pitched = FloatArray(n)
+        var lp = 0f
+        for (i in 0 until n) {
+            val pos = i * st.pitch
+            val i0 = pos.toInt().coerceAtMost(pcm.size - 1)
+            val i1 = (i0 + 1).coerceAtMost(pcm.size - 1)
+            val f = pos - i0
+            val raw = pcm[i0] * (1f - f) + pcm[i1] * f
+            lp += (raw - lp) * st.lp
+            pitched[i] = lp * st.gain
+        }
+        if (st.echo <= 0f) {
+            return ShortArray(n) { pitched[it].toInt().coerceIn(-32767, 32767).toShort() }
+        }
+        val delay = (RATE * 0.072f).toInt()
+        val out = ShortArray(n + delay)
+        for (i in 0 until n + delay) {
+            var v = if (i < n) pitched[i] else 0f
+            if (i >= delay && i - delay < n) v += pitched[i - delay] * st.echo
+            out[i] = v.toInt().coerceIn(-32767, 32767).toShort()
+        }
+        return out
+    }
+
     private const val RATE = 44100
     private val cache = HashMap<Cue, ShortArray>()
     private val garlicCache = HashMap<Int, ShortArray>()
@@ -233,8 +297,9 @@ object Sound {
             val track = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        // USAGE_GAME + CONTENT_TYPE_MUSIC 走媒体音量流，随系统媒体音量调节
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
                 )
                 .setAudioFormat(
@@ -262,8 +327,13 @@ object Sound {
 
     fun play(cue: Cue, force: Boolean = true) {
         if (!force) return
-        runCatching { playPcm(cache.getOrPut(cue) { render(cue) }) }
+        runCatching { playPcm(shaped(cue)) }
             .onFailure { AndroidLog("play $cue failed: ${it.message}") }
+    }
+
+    private fun sceneShaped(pcm: ShortArray): ShortArray {
+        val st = styleFor(scene) ?: return pcm
+        return shape(pcm, st)
     }
 
     /** 拍中不同蒜头：不同音高（按 0.1 分档缓存） */
@@ -271,14 +341,14 @@ object Sound {
         if (!force) return
         runCatching {
             val bucket = ((pitch * 10f).roundToInt()).coerceIn(70, 150) * 10
-            playPcm(garlicPcm(bucket))
+            playPcm(sceneShaped(garlicPcm(bucket)))
         }
     }
 
     /** 连击切菜声：step 0..4 越来越快 */
     fun playChop(force: Boolean = true, step: Int = 0) {
         if (!force) return
-        runCatching { playPcm(chopPcm(step)) }
+        runCatching { playPcm(sceneShaped(chopPcm(step))) }
     }
 
     private var loopTrack: AudioTrack? = null

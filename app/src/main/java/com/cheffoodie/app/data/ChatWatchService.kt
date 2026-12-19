@@ -57,16 +57,21 @@ class ChatWatchService : Service() {
         if (pass.isBlank()) return
 
         val client = CloudClient(store.serverUrl) { CloudClient.fingerprint(pass) }
-        val after = store.chatNotifySeq(code)
-        val (seq, list) = client.fetchChat(code, after) ?: return
-
-        // 基线：首次运行、或 App 在前台时，只把「已经看到哪」往前推，不弹通知。
-        // 之前先判 appVisible 就 return，前台期间基线永远不初始化；切后台后的第一条
-        // 消息会被当成基线吞掉，看起来就是「后台收不到通知」。
-        if (after <= 0L || ChatNotifier.appVisible) {
-            store.saveChatNotifySeq(code, maxOf(seq, after))
+        // 基线取「已通知水位」和「已读水位」里更大的那个：
+        //  - 在聊天页看过的不该再通知（之前只看通知水位，切后台后会补推已经看过的消息）
+        //  - 前台时不再把水位直接推到服务端最新 seq，否则前台没刷到的消息切后台后会被当成旧消息吞掉
+        val seen = store.chatSeenSeq(code)
+        val after = maxOf(store.chatNotifySeq(code), seen)
+        if (after <= 0L) {
+            // 首次运行 / 老数据：拿当前最新 seq 当基线，不补推历史
+            val (seq0, _) = client.fetchChat(code, 0L) ?: return
+            store.saveChatNotifySeq(code, maxOf(seq0, after))
             return
         }
+        // 前台由界面自己每 2 秒刷，红点也在界面上；这里不弹通知，也不推进水位
+        if (ChatNotifier.appVisible) return
+
+        val (seq, list) = client.fetchChat(code, after) ?: return
 
         val me = store.nickName.ifBlank {
             if (store.role == Role.CHEF) "厨神" else "吃货"
@@ -74,7 +79,8 @@ class ChatWatchService : Service() {
         // 自己发的不提醒：本机用过的名字都算自己（改过名之后老消息仍是旧名）
         val mine = store.ownNames(code) + me
         val fresh = list.filter { it.seq > after && it.from !in mine }
-        store.saveChatNotifySeq(code, maxOf(seq, after))
+        // 水位只往前推进到这次拉到的位置；自己发的消息也顺带推过去，免得下次重复拉
+        store.saveChatNotifySeq(code, maxOf(seen, after, seq))
         if (fresh.isEmpty()) return
 
         val key = store.loadChatKey(code)?.first

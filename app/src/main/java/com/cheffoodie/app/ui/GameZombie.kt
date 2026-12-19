@@ -337,6 +337,7 @@ fun ZombieCannonScreen(
                 color = Tokens.InkSoft
             )
         },
+        fail = phase == GamePhase.OVER,
         overlay = when (phase) {
             GamePhase.OVER -> {
                 {
@@ -378,7 +379,7 @@ fun ZombieCannonScreen(
             else -> null
         }
     ) {
-        if (phase == GamePhase.PLAY || phase == GamePhase.CLEAR) {
+        if (phase == GamePhase.PLAY || phase == GamePhase.CLEAR || phase == GamePhase.OVER) {
             BoxWithConstraints(
                 Modifier
                     .weight(1f)

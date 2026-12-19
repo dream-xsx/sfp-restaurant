@@ -1,5 +1,8 @@
 package com.cheffoodie.app.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,13 +36,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cheffoodie.app.AppViewModel
 import com.cheffoodie.app.data.ArcadeScore
+import kotlinx.coroutines.delay
 
 /**
  * 灶台边的小游戏。
@@ -70,7 +80,11 @@ fun ArcadeHubScreen(vm: AppViewModel) {
     val board = vm.arcadeBoard
 
     Column(Modifier.fillMaxSize().background(Tokens.Cream)) {
-        AppTopBar(title = "小游戏", onBack = { vm.pop() })
+        AppTopBar(
+            title = "小游戏",
+            onBack = { vm.pop() },
+            right = { SoundToggleChip(on = vm.soundOn, onToggle = { vm.toggleSound() }) }
+        )
         Column(
             Modifier
                 .fillMaxSize()
@@ -79,6 +93,8 @@ fun ArcadeHubScreen(vm: AppViewModel) {
         ) {
             // 老板的「今日营业额」：四个游戏共用一条进度条
             DailyRevenueCard(revenue = vm.dailyRevenue, nodes = vm.dailyNodes)
+            Spacer(Modifier.height(12.dp))
+            ItemBagCard(counts = vm.arcadeItems)
             Spacer(Modifier.height(12.dp))
             GameBoard(board = board, myName = vm.myName)
             Spacer(Modifier.height(14.dp))
@@ -292,8 +308,10 @@ fun ArcadeGameScreen(vm: AppViewModel, gameId: String) {
     }
     val best = vm.bestOf(game.id)
     val bestLevel = vm.bestLevelOf(game.id)
-    val perks = ArcadePerks(vm.dailyNodes)
     val prevScore = vm.lastScoreOf(game.id)
+    val items = vm.arcadeItems
+    val consumeItem: (String) -> Boolean = { id -> vm.consumeItem(id) }
+    val toggleSound: () -> Unit = { vm.toggleSound() }
     val onRunOver: (Int, Int) -> Boolean = { s, lv -> vm.submitArcade(game.id, s, lv) }
     val back = { vm.pop() }
     // 失败时喊搭子：状态跟着厨房轮询走，动作直接交给 ViewModel
@@ -304,11 +322,11 @@ fun ArcadeGameScreen(vm: AppViewModel, gameId: String) {
     )
 
     when (game.id) {
-        "merge" -> MergePotScreen(game, best, bestLevel, assist, vm.soundOn, perks, prevScore, onRunOver, back)
-        "mole" -> TapGarlicScreen(game, best, bestLevel, assist, vm.soundOn, perks, prevScore, onRunOver, back)
-        "memory" -> MenuMemoryScreen(game, best, bestLevel, assist, vm.soundOn, perks, prevScore, onRunOver, back)
+        "merge" -> MergePotScreen(game, best, bestLevel, assist, vm.soundOn, toggleSound, items, consumeItem, prevScore, onRunOver, back)
+        "mole" -> TapGarlicScreen(game, best, bestLevel, assist, vm.soundOn, toggleSound, items, consumeItem, prevScore, onRunOver, back)
+        "memory" -> MenuMemoryScreen(game, best, bestLevel, assist, vm.soundOn, toggleSound, items, consumeItem, prevScore, onRunOver, back)
         "zombie" -> ZombieCannonScreen(game, best, bestLevel, assist, vm.soundOn, onRunOver, back)
-        else -> CatchOrderScreen(game, best, bestLevel, assist, vm.soundOn, perks, prevScore, onRunOver, back)
+        else -> CatchOrderScreen(game, best, bestLevel, assist, vm.soundOn, toggleSound, items, consumeItem, prevScore, onRunOver, back)
     }
 }
 
@@ -322,38 +340,76 @@ fun GameScaffold(
     best: Int,
     onBack: () -> Unit,
     level: Int = 0,
+    /** true：HUD 不单独占一行，改成半透明叠在内容区顶部（哐哐吃用，给掉落区让出高度） */
+    hudOverlay: Boolean = false,
+    soundOn: Boolean = true,
+    onToggleSound: (() -> Unit)? = null,
     hud: @Composable RowScope.() -> Unit = {},
+    /** true：当前是失败结算 —— 先蒙灰 + 搞怪艺术字停留 1.5 秒给回味，再弹 overlay 结算卡 */
+    fail: Boolean = false,
     overlay: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    var failVeil by remember { mutableStateOf(false) }
+    LaunchedEffect(fail, overlay != null) {
+        if (fail && overlay != null) {
+            failVeil = true
+            delay(1_500)
+            failVeil = false
+        } else {
+            failVeil = false
+        }
+    }
     Column(Modifier.fillMaxSize().background(Tokens.Cream)) {
         AppTopBar(
             title = game.name,
             onBack = onBack,
             subtitle = if (level > 0) "第 $level 关" else null,
             right = {
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("最高", fontSize = 9.5.sp, color = Tokens.InkFaint)
-                    Text(
-                        if (best > 0) "$best" else "—",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (best > 0) game.accent else Tokens.InkFaint
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("最高", fontSize = 9.5.sp, color = Tokens.InkFaint)
+                        Text(
+                            if (best > 0) "$best" else "—",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (best > 0) game.accent else Tokens.InkFaint
+                        )
+                    }
+                    if (onToggleSound != null) {
+                        Spacer(Modifier.width(6.dp))
+                        SoundToggleChip(on = soundOn, onToggle = onToggleSound)
+                    }
                 }
             }
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                if (!hudOverlay) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        content = hud
+                    )
+                }
+                content()
+            }
+            if (hudOverlay) {
                 Row(
-                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.Start),
                     verticalAlignment = Alignment.CenterVertically,
                     content = hud
                 )
-                content()
             }
-            if (overlay != null) {
+            if (failVeil) {
+                FailVeil(Modifier.matchParentSize())
+            }
+            if (overlay != null && !failVeil) {
                 // 结算/过关/图鉴卡片：内容多时可滚动，小屏也不截断
                 BoxWithConstraints(
                     Modifier
@@ -378,19 +434,128 @@ fun GameScaffold(
 
 /** 游戏里的分数胶囊 */
 @Composable
-fun GameChip(label: String, value: String, accent: Color = Tokens.Ink, alert: Boolean = false) {
+fun GameChip(
+    label: String,
+    value: String,
+    accent: Color = Tokens.Ink,
+    alert: Boolean = false,
+    compact: Boolean = false
+) {
     Column(
         Modifier
             .clip(RoundedCornerShape(Tokens.RChip))
-            .background(if (alert) Tokens.RedSoft else Color.White)
+            .background((if (alert) Tokens.RedSoft else Color.White).copy(alpha = if (compact) 0.88f else 1f))
             .border(
                 1.dp,
                 if (alert) Tokens.Red.copy(alpha = 0.3f) else Tokens.Line,
                 RoundedCornerShape(Tokens.RChip)
             )
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = if (compact) 7.dp else 12.dp, vertical = if (compact) 2.dp else 6.dp)
     ) {
-        Text(label, fontSize = 9.5.sp, color = Tokens.InkFaint)
-        Text(value, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (alert) Tokens.Red else accent)
+        Text(
+            label,
+            fontSize = if (compact) 7.5.sp else 9.5.sp,
+            color = Tokens.InkFaint,
+            lineHeight = if (compact) 9.sp else 12.sp,
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            value,
+            fontSize = if (compact) 11.sp else 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (alert) Tokens.Red else accent,
+            lineHeight = if (compact) 13.sp else 18.sp,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+/** 音效开关小圆钮（大厅 / 各游戏顶栏共用） */
+@Composable
+fun SoundToggleChip(on: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(if (on) Color.White else Tokens.SurfaceDeep)
+            .border(1.dp, if (on) Tokens.Line else Tokens.Red.copy(alpha = 0.35f), CircleShape)
+            .clickable { onToggle() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(if (on) "🔊" else "🔇", fontSize = 17.sp)
+    }
+}
+
+/**
+ * 失败回味层：不给结算卡，先把最后画面蒙上一层灰，正中砸一个正常颜色的搞怪艺术字，
+ * 停 1.5 秒再跳去结算（GameScaffold 里控制时长）。
+ */
+@Composable
+private fun FailVeil(modifier: Modifier = Modifier) {
+    val pick = remember {
+        listOf(
+            "翻车啦！" to "最后一下，就差一点点…",
+            "手滑了！" to "锅还热着，再来一局呗",
+            "凉了呀…" to "老板说：这道菜回炉重造",
+            "哎呀喂！" to "客官别走，马上重做！",
+            "差一点！" to "看着都替你着急"
+        ).random()
+    }
+    val p = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { p.animateTo(1f, tween(240, easing = LinearEasing)) }
+    val t = p.value
+    val sc = 1.5f - 0.5f * t
+    Box(
+        modifier.background(Color(0xFF787878).copy(alpha = 0.58f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = sc
+                    scaleY = sc
+                    rotationZ = -6f
+                }
+            ) {
+                // 粗描边打底
+                Text(
+                    pick.first,
+                    fontSize = 52.sp,
+                    fontStyle = FontStyle.Italic,
+                    fontWeight = FontWeight.Black,
+                    color = Color(0xFF7A2410),
+                    style = TextStyle(drawStyle = Stroke(width = 12f))
+                )
+                // 正常颜色主体：金橙渐变 + 番茄红投影
+                Text(
+                    pick.first,
+                    fontSize = 52.sp,
+                    fontStyle = FontStyle.Italic,
+                    fontWeight = FontWeight.Black,
+                    color = Color(0xFFFFD84D),
+                    style = TextStyle(
+                        shadow = Shadow(
+                            color = Color(0xFFD9351E),
+                            blurRadius = 8f,
+                            offset = Offset(3f, 5f)
+                        )
+                    )
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                pick.second,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White.copy(alpha = 0.95f),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFF3A3A3A).copy(alpha = 0.55f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+        }
     }
 }

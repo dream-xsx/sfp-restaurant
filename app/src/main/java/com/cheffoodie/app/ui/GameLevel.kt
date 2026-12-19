@@ -147,6 +147,8 @@ fun androidx.compose.foundation.layout.ColumnScope.LevelBanner(
     startLabel: String = "开始",
     perk: String? = null,
     muted: Boolean = false,
+    /** 开局前道具选择器等附加内容（放在说明卡与开始按钮之间） */
+    extra: (@Composable () -> Unit)? = null,
     onStart: () -> Unit
 ) {
     val tune = tuneOf(level)
@@ -202,6 +204,10 @@ fun androidx.compose.foundation.layout.ColumnScope.LevelBanner(
                     )
                 }
             }
+        }
+        if (extra != null) {
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth(0.94f)) { extra() }
         }
         Spacer(Modifier.height(18.dp))
         // 小木牌按钮：按下挤压回弹

@@ -125,6 +125,24 @@ class LocalStore(private val ctx: Context) {
             .apply()
     }
 
+    /** 消耗性道具库存：{道具 id: 数量}。跨天保留，用完为止 */
+    fun loadArcadeItems(): Map<String, Int> = runCatching {
+        val raw = prefs.getString("arcade_items", null)
+        if (raw.isNullOrBlank()) emptyMap() else {
+            val o = JSONObject(raw)
+            o.keys().asSequence().associateWith { o.optInt(it) }.filter { it.value > 0 }
+        }
+    }.getOrDefault(emptyMap())
+
+    fun saveArcadeItems(items: Map<String, Int>) {
+        val o = JSONObject()
+        items.forEach { (k, v) -> if (v > 0) o.put(k, v) }
+        prefs.edit().putString("arcade_items", o.toString()).apply()
+    }
+
+    /** 今天已经发过奖励的节点数（跟 daily_nodes 同步，用于按天轮换的奖励文案） */
+    fun todayKeyString(): String = todayKey()
+
     /** 各游戏上一局的分数：{游戏 id: 分数}，用于「差 X 分超过上一局」 */
     fun loadArcadeLast(): Map<String, Int> = runCatching {
         val raw = prefs.getString("arcade_last", null)
