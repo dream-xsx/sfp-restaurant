@@ -78,18 +78,49 @@ enum class GamePhase { INTRO, PLAY, CLEAR, OVER }
 /** 拍蒜通关线：本局最终得分到 1 万分提示通关（通关记录解锁无尽模式） */
 const val MOLE_CLEAR_SCORE = 10_000
 
-/** 难度封顶关：第 10 关起出怪节奏、目标分与停留时间都不再变难（只涨关卡号） */
+/** 难度封顶关：第 10 关起出怪节奏、目标档位与停留时间都不再变难（只涨关卡号） */
 private const val MOLE_MAX_LV = 10
 
 /** 除假动作外，所有目标的最小停留时间 0.8 秒（第 10 关所有目标都压到这个下限） */
 private const val MOLE_MIN_STAY_MS = 800L
 
-/** 每关基础时长与过关分（第 10 关后封顶不再变难） */
+/** 单颗蒜最高分值：关卡再高也不超过 500 分 */
+const val MOLE_POINT_CAP = 500
+
+/**
+ * 过关分值成长倍率：每过一关单颗蒜分值 +12%（复利），第 1 关为 1.0 倍。
+ * 过关目标分与干辣椒扣分、疯狂加时加分都乘同一个倍率，保持每关需要的拍蒜个数大致不变。
+ */
+private fun molePointMul(level: Int): Float =
+    Math.pow(1.12, (level - 1).coerceAtLeast(0).toDouble()).toFloat()
+
+/** 每关基础（第 1 关）分值：白蒜 10 / 紫皮蒜 20 / 独头蒜 30 / 蒜你狠 50 */
+private fun garlicBase(kind: Int): Int = when (kind) {
+    H_PURPLE -> 20
+    H_SOLO -> 30
+    H_KING -> 50
+    else -> 10
+}
+
+/** 某关某种蒜的分值 = 基础分 × 关卡倍率，封顶 500 分 */
+private fun garlicPoints(kind: Int, level: Int): Int =
+    (garlicBase(kind) * molePointMul(level)).toInt().coerceIn(1, MOLE_POINT_CAP)
+
+/** 某关干辣椒扣分（与分值同倍率成长） */
+private fun pepperPenalty(level: Int): Int =
+    (20 * molePointMul(level)).toInt().coerceAtLeast(20)
+
+/** 某关疯狂加时单次加分（基础 5 分，同倍率成长） */
+private fun overtimeBonus(level: Int): Int =
+    (5 * molePointMul(level)).toInt().coerceAtLeast(5)
+
+/** 每关基础时长与过关分（出怪难度第 10 关后封顶；过关分随单颗蒜分值同步成长，取整到 10 分） */
 private fun moleConfig(level: Int): Pair<Int, Int> {
     val t = tuneOf(level.coerceIn(1, MOLE_MAX_LV))
     val ms = (38_000 * t.margin).toInt().coerceAtLeast(26_000)
-    val goal = 100 + t.tier * 60
-    return ms to goal
+    val baseGoal = 100 + t.tier * 60
+    val scaled = (Math.round(baseGoal * molePointMul(level) / 10f) * 10).coerceAtLeast(100)
+    return ms to scaled
 }
 
 /**
@@ -116,13 +147,6 @@ private fun garlicName(kind: Int): String = when (kind) {
     H_SOLO -> "独头蒜"
     H_KING -> "蒜你狠"
     else -> "白蒜"
-}
-
-private fun garlicPoints(kind: Int): Int = when (kind) {
-    H_PURPLE -> 30
-    H_SOLO -> 50
-    H_KING -> 100
-    else -> 10
 }
 
 @Composable
@@ -510,9 +534,9 @@ fun TapGarlicScreen(
         when (h.kind) {
             H_GARLIC, H_PURPLE, H_SOLO, H_KING -> {
                 combo += 1
-                var add = garlicPoints(h.kind)
+                var add = garlicPoints(h.kind, level)
                 if (overtime) {
-                    add += 5
+                    add += overtimeBonus(level)
                     val room = 3000 - bonusAddedMs
                     if (room > 0) {
                         val ext = minOf(500, room)
@@ -566,13 +590,14 @@ fun TapGarlicScreen(
                 Sound.play(Sound.Cue.ITEM, force = soundOn)
             }
             H_PEPPER -> {
-                // 辣椒：-20、断连击；娃娃捂嘴跳两下，屏幕边缘泛红 0.5 秒
+                // 辣椒：扣分（基础 -20，同倍率成长）、断连击；娃娃捂嘴跳两下，屏幕边缘泛红 0.5 秒
+                val penalty = pepperPenalty(level)
                 pepperHit += 1
                 combo = 0
-                score = (score - 20).coerceAtLeast(0)
-                levelScore = (levelScore - 20).coerceAtLeast(0)
+                score = (score - penalty).coerceAtLeast(0)
+                levelScore = (levelScore - penalty).coerceAtLeast(0)
                 popToken += 1
-                stampText = stampText.toMutableList().also { it[i] = "-20" }
+                stampText = stampText.toMutableList().also { it[i] = "-$penalty" }
                 dollTalk("好辣啊！嘶——哈")
                 dollHop += 1
                 edgeToken += 1

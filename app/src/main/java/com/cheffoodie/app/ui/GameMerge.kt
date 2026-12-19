@@ -253,6 +253,9 @@ fun MergePotScreen(
     var undoTime by remember { mutableIntStateOf(0) }
     // 如意漏勺：选中后点棋盘上任意一块食材把它捞走
     var eraseMode by remember { mutableStateOf(false) }
+    // 棋盘顶部的短暂提示（打乱全场素材 / 搭子帮忙用了哪张牌）
+    var boardNote by remember { mutableStateOf("") }
+    var boardNoteToken by remember { mutableIntStateOf(0) }
     // 本局的结算提示要用开局前的上一局分数
     val prevScore = remember { prevScoreIn }
     var comment by remember { mutableStateOf("") }
@@ -265,6 +268,21 @@ fun MergePotScreen(
     fun boardSetup() {
         val b = IntArray(16)
         spawn(b); spawn(b)
+        board = b
+    }
+
+    /** 棋盘顶部弹一句提示，1.6 秒后自动消失 */
+    fun note(text: String) {
+        boardNote = text
+        boardNoteToken += 1
+    }
+
+    /** 把盘面上所有食材随机重摆到 16 个格子里：数量与等级不变，不加减分 */
+    fun shuffleBoard() {
+        val items = board.filter { it > 0 }.shuffled()
+        if (items.isEmpty()) return
+        val b = IntArray(16)
+        (0 until 16).shuffled().take(items.size).forEachIndexed { k, cell -> b[cell] = items[k] }
         board = b
     }
 
@@ -294,6 +312,7 @@ fun MergePotScreen(
         undoLeft = 1
         undoBoard = null
         eraseMode = false
+        boardNote = ""
         mergeCount = 0
         trophies = 0
         showVictory = false
@@ -346,12 +365,23 @@ fun MergePotScreen(
         onBack()
     }
 
-    /** 搭子点头了：替你把一块食材捞走（优先最低级，腾出格子）；时间用光则补 15 秒 */
+    /**
+     * 搭把手：随机触发「打乱全场素材」或「如意漏勺」其中一种
+     * （如意漏勺＝替玩家捞走一块食材，优先最低级）；时间已耗尽则补 15 秒。
+     */
     fun revive() {
-        val b = board.copyOf()
-        val minLv = b.filter { it > 0 }.minOrNull()
-        if (minLv != null) b[b.indexOf(minLv)] = 0
-        board = b
+        if (Random.nextBoolean()) {
+            shuffleBoard()
+            note("搭子把全场素材打乱了！")
+            Sound.play(Sound.Cue.ITEM, force = soundOn)
+        } else {
+            val b = board.copyOf()
+            val minLv = b.filter { it > 0 }.minOrNull()
+            if (minLv != null) b[b.indexOf(minLv)] = 0
+            board = b
+            note("搭子用如意漏勺捞走了一块！")
+            Sound.play(Sound.Cue.POP, force = soundOn)
+        }
         if (leftMs <= 0) leftMs = 15_000
         eraseMode = false
         burstLevel = 0
@@ -467,6 +497,20 @@ fun MergePotScreen(
                 eraseMode = true
                 Sound.play(Sound.Cue.ITEM, force = soundOn)
             }
+            "mg_shuffle" -> {
+                if (board.none { it > 0 }) return
+                if (!onConsumeItem(item.id)) return
+                // 记一步撤销快照：打乱后反悔还能退回原盘面
+                undoBoard = board.copyOf()
+                undoScore = score
+                undoTime = leftMs
+                shuffleBoard()
+                eraseMode = false
+                mergeFx = emptyList()
+                chainPop = 0
+                note("打乱全场素材！")
+                Sound.play(Sound.Cue.ITEM, force = soundOn)
+            }
         }
     }
 
@@ -530,6 +574,12 @@ fun MergePotScreen(
         if (timePop > 0) {
             delay(750)
             timePopText = ""
+        }
+    }
+    LaunchedEffect(boardNoteToken) {
+        if (boardNoteToken > 0) {
+            delay(1700)
+            boardNote = ""
         }
     }
 
@@ -674,6 +724,20 @@ fun MergePotScreen(
                                 .padding(top = 8.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(Color(0xFFB8860B).copy(alpha = 0.92f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    if (boardNote.isNotEmpty() && phase == GamePhase.PLAY) {
+                        Text(
+                            boardNote,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 8.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xFFB3392E).copy(alpha = 0.92f))
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }

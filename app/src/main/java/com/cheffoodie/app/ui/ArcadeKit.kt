@@ -138,6 +138,7 @@ val ARCADE_ITEMS: List<ArcadeItem> = listOf(
     ArcadeItem("mg_sweep", "merge", "清盘小铲", "局中用：铲掉场上一块最低级食材，腾一格", "it_mg_sweep", ItemTiming.IN, 1),
     ArcadeItem("mg_ext", "merge", "双拼铲", "局中用：立刻多 2 次撤销", "it_mg_ext", ItemTiming.IN, 1),
     ArcadeItem("mg_ruyi", "merge", "如意漏勺", "局中用：点场上任意一块食材，直接捞走（消除一格）", "it_mg_ruyi", ItemTiming.IN, 3),
+    ArcadeItem("mg_shuffle", "merge", "打乱全场素材", "局中用：把盘面上所有食材的位置全部打乱重摆", "it_mg_shuffle", ItemTiming.IN, 3),
     // —— 拍蒜 ——
     ArcadeItem("ga_bell", "mole", "铜铃", "开局前用：本局每关多 4 秒", "it_ga_bell", ItemTiming.PRE, 2),
     ArcadeItem("ga_lucky", "mole", "金蒜种子", "开局前用：本局必出一次「蒜你狠」金蒜", "it_ga_lucky", ItemTiming.PRE, 3),
@@ -193,16 +194,51 @@ fun rewardQty(power: Int): Int = when {
     else -> 3
 }
 
-/** 当天某一阶段（1..4）送给某游戏的道具：按天轮换，每天的组合不完全一样，四阶段不重样 */
-fun dailyRewardItem(gameId: String, stage: Int, dayKey: String): ArcadeItem {
-    val pool = itemsOfGame(gameId)
-    val dayNum = dayKey.filter { it.isDigit() }.toLongOrNull() ?: 0L
-    val base = (dayNum * 31L + gameId.hashCode().toLong() * 7L)
-    val idx = (((base + stage.toLong() - 1) % pool.size) + pool.size) % pool.size
-    return pool[idx.toInt()]
+/** 高级道具（强度 3）：前几个进度阶段不会出现，只会按概率在 100% 节点出现 */
+fun isAdvancedItem(item: ArcadeItem): Boolean = item.power >= 3
+
+/** 100% 节点每个游戏开出高级道具的概率（当天固定：预告与实际发奖一致，跨天重掷） */
+const val ARCADE_ADVANCED_CHANCE = 0.55f
+
+/** 100% 节点开出「秘制高汤（+50%）」的概率（没开出则改为大加料×1） */
+const val ARCADE_SC50_CHANCE = 0.40f
+
+/** 同一天 + 同一 salt 的固定伪随机数 [0,1)：界面预告与实际发奖用同一个结果 */
+private fun dayRoll(dayKey: String, salt: String): Float {
+    var h = 1125899906842597L
+    (dayKey + "|" + salt).forEach { c -> h = 31L * h + c.code }
+    // SplitMix64 finalizer：把相邻日期打散，避免只差一两天结果雷同
+    h = (h xor (h ushr 30)) * -4658895280553007687L
+    h = (h xor (h ushr 27)) * -7723592293110705685L
+    h = h xor (h ushr 31)
+    val x = ((h ushr 40) and 0xFFFFFFL).toInt()
+    return x / 16777216f
 }
 
-/** 某阶段发什么：[道具 to 数量]：四款游戏各一件 + 通用分数加成道具（10% / 20% 常见，50% 只在最后节点且每天最多 1 个） */
+/**
+ * 当天某一阶段（1..4）送给某游戏的道具（按天轮换，四阶段不重样）：
+ * - 前三个阶段（10% / 30% / 50%）只在普通 / 中级道具（强度 1-2）里轮换，高级道具不会出现；
+ * - 只有 100% 节点才按概率（ARCADE_ADVANCED_CHANCE）开出高级道具（强度 3），没开出则照常给普通 / 中级。
+ * 概率结果按 (日期, 游戏) 固定，所以大厅「到点送」预告与实际发奖永远一致。
+ */
+fun dailyRewardItem(gameId: String, stage: Int, dayKey: String): ArcadeItem {
+    val all = itemsOfGame(gameId)
+    val basic = all.filter { !isAdvancedItem(it) }.ifEmpty { all }
+    val adv = all.filter { isAdvancedItem(it) }
+    val dayNum = dayKey.filter { it.isDigit() }.toLongOrNull() ?: 0L
+    if (stage >= DAILY_NODES && adv.isNotEmpty() && dayRoll(dayKey, "adv-$gameId") < ARCADE_ADVANCED_CHANCE) {
+        val idx = (((dayNum + gameId.hashCode().toLong()) % adv.size) + adv.size) % adv.size
+        return adv[idx.toInt()]
+    }
+    val base = (dayNum * 31L + gameId.hashCode().toLong() * 7L)
+    val idx = (((base + stage.toLong() - 1) % basic.size) + basic.size) % basic.size
+    return basic[idx.toInt()]
+}
+
+/**
+ * 某阶段发什么：[道具 to 数量]：四款游戏各一件 + 通用分数加成道具
+ * （10% / 20% 常见；50% 秘制高汤只在 100% 节点按概率出，每天最多 1 个）
+ */
 fun stageRewards(stage: Int, dayKey: String): List<Pair<ArcadeItem, Int>> {
     val base = ARCADE_GAME_IDS.map { gid -> dailyRewardItem(gid, stage, dayKey) }
         .map { it to rewardQty(it.power) }
@@ -212,7 +248,7 @@ fun stageRewards(stage: Int, dayKey: String): List<Pair<ArcadeItem, Int>> {
         1 -> add("sc_10", 2)
         2 -> add("sc_20", 1)
         3 -> { add("sc_10", 1); add("sc_20", 1) }
-        else -> add("sc_50", 1)
+        else -> if (dayRoll(dayKey, "sc50") < ARCADE_SC50_CHANCE) add("sc_50", 1) else add("sc_20", 1)
     }
     return base + bonus
 }
@@ -804,6 +840,14 @@ fun DailyRevenueCard(
                 fontSize = 10.sp,
                 color = Tokens.InkFaint,
                 lineHeight = 14.sp
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                if (nextNode < DAILY_NODES) "高级道具（强度 3）前几档不出，留到 100% 节点按概率开"
+                else "100% 节点：高级道具与秘制高汤都是概率出现（今天的已定），没出就给普通/中级道具",
+                fontSize = 9.5.sp,
+                color = Tokens.InkFaint,
+                lineHeight = 13.sp
             )
         } else {
             Text(
