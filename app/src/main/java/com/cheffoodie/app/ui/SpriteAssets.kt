@@ -2,7 +2,7 @@ package com.cheffoodie.app.ui
 
 import com.cheffoodie.app.R
 
-/** 由 .art/gen_sprite.py 自动生成，勿手改。共 82 项。 */
+/** 由 .art/gen_sprite.py 自动生成，勿手改。共 81 项。 */
 internal val SPRITE_IDS: Map<String, Int> = mapOf(
     "abalone" to R.drawable.ga_abalone,
     "cardback" to R.drawable.na_cardback,
@@ -21,7 +21,6 @@ internal val SPRITE_IDS: Map<String, Int> = mapOf(
     "ct_fatboy" to R.drawable.ct_fatboy,
     "ct_girl" to R.drawable.ct_girl,
     "ct_potato" to R.drawable.ct_potato,
-    "ct_riceball" to R.drawable.ct_riceball,
     "ct_star" to R.drawable.ct_star,
     "dish_chaoqingcai" to R.drawable.na_dish_chaoqingcai,
     "dish_dancaofan" to R.drawable.na_dish_dancaofan,

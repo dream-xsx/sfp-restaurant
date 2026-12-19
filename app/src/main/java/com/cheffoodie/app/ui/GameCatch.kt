@@ -45,6 +45,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -65,9 +66,10 @@ import kotlin.random.Random
  * 哐哐吃 V2.0：把「接物」做成「喂饱一个馋娃娃」。
  *
  * 去掉辣椒、炸弹、护盾，道具语义全部视觉化：
- *  - 菜品（冒热气）+10 / 大份 +20 / 加急 +30 / 黄焖土豆 +100
+ *  - 菜品（冒热气）+10 / 大份 +20 / 加急 +30
+ *  - 黄焖土豆（加命主角，金圈+旋转金光+「♥ +1 命」）**+1 命 + 100 分**，最多补到 5 条命；
+ *    它不是普通菜品，漏接不扣命，缺命时掉率明显提高
  *  - 星星 +15：集 3 颗进 20 秒暴走
- *  - 爱心饭团：+1 命（娃娃打个嗝），最多补到 5 条命
  *  - 大碗：短时变大（碗扣头上，露出两只眼睛）
  *  - 小风扇：落物变慢（贴着「凉」字）
  *  - 黑暗料理：-1 命、断连击（娃娃脸发绿 + 「这啥啊」），越到后期越常出来
@@ -88,10 +90,9 @@ private const val K_BIG = 1
 private const val K_RUSH = 2
 private const val K_POTATO = 3
 private const val K_STAR = 4
-private const val K_RICE = 5
-private const val K_BOWL = 6
-private const val K_FAN = 7
-private const val K_DARK = 8
+private const val K_BOWL = 5
+private const val K_FAN = 6
+private const val K_DARK = 7
 
 /** 初始生命 3 条、上限 5 条（常量在 ArcadeKit：CATCH_START_LIVES / CATCH_MAX_LIVES） */
 
@@ -106,8 +107,9 @@ private const val RAGE_STAR_NEED = 3
 private const val BOWL_MS = 6_000
 private const val FAN_MS = 6_000
 
+/** 普通菜品：漏接会 -1 命。黄焖土豆是加命道具，不算菜品，漏了不扣命 */
 private fun isDishKind(kind: Int): Boolean =
-    kind == K_DISH || kind == K_BIG || kind == K_RUSH || kind == K_POTATO
+    kind == K_DISH || kind == K_BIG || kind == K_RUSH
 
 /** 每样东西值多少分（固定分值，不随连击/暴走改变基础值） */
 private fun dropScore(kind: Int): Int = when (kind) {
@@ -124,8 +126,7 @@ private fun tierColor(kind: Int): Color = when (kind) {
     K_STAR -> Color(0xFFC79A16)
     K_BIG -> Color(0xFFE07A2E)
     K_RUSH -> Color(0xFFC13F1B)
-    K_POTATO -> Color(0xFFB8860B)
-    K_RICE -> Color(0xFFD9538A)
+    K_POTATO -> Color(0xFFD9820B)
     K_BOWL -> Color(0xFF3F8F8F)
     K_FAN -> Color(0xFF4E86A8)
     K_DARK -> Color(0xFF6B3FA0)
@@ -136,7 +137,7 @@ private fun tierColor(kind: Int): Color = when (kind) {
 private fun kindTone(kind: Int): Int = when (kind) {
     K_POTATO -> 4
     K_STAR -> 3
-    K_RICE, K_BOWL, K_FAN -> 2
+    K_BOWL, K_FAN -> 2
     K_DARK -> 1
     else -> 0
 }
@@ -195,6 +196,8 @@ fun CatchOrderScreen(
     var sickToken by remember { mutableIntStateOf(0) }
     var lifeLostToken by remember { mutableIntStateOf(0) }
     var showLifeLost by remember { mutableStateOf(false) }
+    var showLifeGain by remember { mutableStateOf(false) }
+    var lifeGainToken by remember { mutableIntStateOf(0) }
     var darkFx by remember { mutableStateOf<DarkFx?>(null) }
     var sayText by remember { mutableStateOf("") }
     var sayToken by remember { mutableIntStateOf(0) }
@@ -240,7 +243,7 @@ fun CatchOrderScreen(
         items = emptyList(); basketX = 0.5f; slowMs = 0; bigMs = 0
         isNew = false; submitted = false; assistUsed = false
         starStreak = 0; maxStarStreak = 0; rageMs = 0; rageArt = ""; rageCount = 0
-        darkFx = null; showLifeLost = false; spark = null; sayText = ""
+        darkFx = null; showLifeLost = false; showLifeGain = false; spark = null; sayText = ""
         Sound.stopLoop()
         if (assist.state == "ok") assist.consume()
         runId += 1
@@ -338,6 +341,13 @@ fun CatchOrderScreen(
             showLifeLost = false
         }
     }
+    LaunchedEffect(lifeGainToken) {
+        if (lifeGainToken > 0) {
+            showLifeGain = true
+            kotlinx.coroutines.delay(900)
+            showLifeGain = false
+        }
+    }
     LaunchedEffect(sayToken) {
         if (sayToken > 0) {
             kotlinx.coroutines.delay(1000)
@@ -392,7 +402,7 @@ fun CatchOrderScreen(
                     val kind = rollKind(elapsedMs, lives, maxLives, distVariant)
                     val base = 0.26f + heat * 0.30f
                     val speed = when (kind) {
-                        K_POTATO -> 1.55f      // 黄焖土豆：全场最快
+                        K_POTATO -> 1.22f      // 黄焖土豆：略快一点，逼你盯紧它
                         K_RUSH -> 1.28f
                         K_DARK -> 1.08f
                         else -> 1f
@@ -436,11 +446,10 @@ fun CatchOrderScreen(
                             }
                         } else {
                             when (d.kind) {
-                                K_DISH, K_BIG, K_RUSH, K_POTATO -> {
+                                K_DISH, K_BIG, K_RUSH -> {
                                     plates += 1
                                     if (d.kind == K_BIG) bigs += 1
                                     if (d.kind == K_RUSH) rushCaught += 1
-                                    if (d.kind == K_POTATO) potatoCaught += 1
                                     gainBase += dropScore(d.kind)
                                     ate = true
                                     caughtDish = true
@@ -468,11 +477,15 @@ fun CatchOrderScreen(
                                         say("星星钻进嘴里！")
                                     }
                                 }
-                                K_RICE -> {
+                                K_POTATO -> {
+                                    // 黄焖土豆（加命主角）：+1 命（封顶 5）+ 100 分，专属金光/音效/「♥ +1 命」
+                                    gainBase += dropScore(K_POTATO)
+                                    potatoCaught += 1
                                     lifeDelta += 1
                                     ate = true
-                                    say("嗝～")
-                                    itemTone = 2
+                                    caughtDish = true
+                                    say(if (lives < maxLives) "黄焖土豆！加一条命～" else "黄焖土豆！满血也香～")
+                                    itemTone = 4
                                 }
                                 K_BOWL -> {
                                     bigMs = BOWL_MS
@@ -538,7 +551,9 @@ fun CatchOrderScreen(
                 }
                 if (breakCombo) combo = 0
                 if (lifeDelta != 0) {
+                    val before = lives
                     lives = (lives + lifeDelta).coerceIn(0, maxLives)
+                    if (lives > before) lifeGainToken += 1
                     if (lifeDelta < 0) {
                         flash += 1
                         lifeLostToken += 1
@@ -571,7 +586,7 @@ fun CatchOrderScreen(
                 if (potatoCaught > 0) GameChip("土豆", "$potatoCaught", accent = Color(0xFFB8860B))
                 Spacer(Modifier.weight(1f))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // 命数格：一开始 3 格（老板奖励抬到 4/5 格），吃到饭团补出来的命也会多出一格
+                    // 命数格：一开始 3 格（老板奖励抬到 4/5 格），吃到黄焖土豆补出来的命也会多出一格
                     repeat(maxOf(startLives, lives).coerceAtMost(maxLives)) { i ->
                         Text(
                             if (i < lives) "❤" else "🤍",
@@ -656,9 +671,8 @@ fun CatchOrderScreen(
                             K_BIG -> 84.dp
                             K_DISH -> 70.dp
                             K_RUSH -> 72.dp
-                            K_POTATO -> 72.dp
+                            K_POTATO -> 96.dp      // 加命主角：全场最大
                             K_STAR -> 64.dp
-                            K_RICE -> 56.dp
                             K_BOWL -> 80.dp
                             K_FAN -> 64.dp
                             K_DARK -> 74.dp
@@ -689,6 +703,33 @@ fun CatchOrderScreen(
                                             Color(0xFFFFF2B0).copy(alpha = 0.9f),
                                             radius = 2.4f * u,
                                             center = Offset(50f * u + rr * cos(ang), 50f * u + rr * sin(ang))
+                                        )
+                                    }
+                                }
+                            }
+                            // 黄焖土豆（加命主角）：旋转金色光芒 + 呼吸金圈，一眼锁定
+                            if (d.kind == K_POTATO) {
+                                GameArt(Modifier.fillMaxSize()) { u ->
+                                    val c = Offset(50f * u, 50f * u)
+                                    drawCircle(
+                                        Color(0xFFFFD75E).copy(alpha = 0.22f + 0.20f * potatoShine),
+                                        radius = (45f + 3f * potatoShine) * u, center = c
+                                    )
+                                    drawCircle(
+                                        Color(0xFFFFE082).copy(alpha = 0.85f),
+                                        radius = (40f + 2.5f * potatoShine) * u, center = c,
+                                        style = Stroke(width = (2.4f + 1.6f * potatoShine) * u)
+                                    )
+                                    repeat(10) { k ->
+                                        val ang = (k * 36f + potatoShine * 36f) * PI.toFloat() / 180f
+                                        val inner = 41f * u
+                                        val outer = (45f + 5f * potatoShine) * u
+                                        drawLine(
+                                            Color(0xFFFFB300).copy(alpha = 0.85f),
+                                            Offset(c.x + inner * cos(ang), c.y + inner * sin(ang)),
+                                            Offset(c.x + outer * cos(ang), c.y + outer * sin(ang)),
+                                            strokeWidth = 3.4f * u,
+                                            cap = StrokeCap.Round
                                         )
                                     }
                                 }
@@ -725,8 +766,12 @@ fun CatchOrderScreen(
                                 K_RUSH -> Sprite(dishSpriteId(d.dish), Modifier.fillMaxSize(), glow = Color(0x88F5C542))
                                 K_POTATO -> if (hasSprite("ct_potato")) {
                                     Sprite(
-                                        "ct_potato", Modifier.fillMaxSize(),
-                                        glow = Color(0xFFF5C542).copy(alpha = 0.22f + 0.38f * potatoShine)
+                                        "ct_potato",
+                                        Modifier.fillMaxSize().graphicsLayer {
+                                            val sc = 1f + 0.07f * potatoShine
+                                            scaleX = sc; scaleY = sc
+                                        },
+                                        glow = Color(0xFFFFC83D).copy(alpha = 0.45f + 0.45f * potatoShine)
                                     )
                                 } else {
                                     GameArt(Modifier.fillMaxSize(), zoom = 1.2f) { u ->
@@ -737,14 +782,6 @@ fun CatchOrderScreen(
                                     Sprite("ct_star", Modifier.fillMaxSize().padding(6.dp), glow = Color(0x88F5C542))
                                 } else {
                                     GameArt(Modifier.fillMaxSize().padding(6.dp), zoom = 1.3f) { u -> starArt(u, Color(0xFFF5C542)) }
-                                }
-                                K_RICE -> if (hasSprite("ct_riceball")) {
-                                    Sprite("ct_riceball", Modifier.fillMaxSize(), glow = Color(0x66FF8FB8))
-                                } else {
-                                    Box(
-                                        Modifier.fillMaxSize().clip(CircleShape).background(Color(0xFFFFD9E6)),
-                                        contentAlignment = Alignment.Center
-                                    ) { Text("🍙", fontSize = 26.sp) }
                                 }
                                 K_BOWL -> if (hasSprite("ct_bowl")) {
                                     Sprite("ct_bowl", Modifier.fillMaxSize(), glow = Color(0x5547B7C7))
@@ -790,11 +827,9 @@ fun CatchOrderScreen(
                             }
                             // 语义小标签：看到就知道该不该接
                             val tag = when (d.kind) {
-                                K_RICE -> "♥ 加命" to Color(0xFFD9538A)
                                 K_BOWL -> "变大" to Color(0xFF2E8B8B)
                                 K_FAN -> "减速" to Color(0xFF3F7FA8)
                                 K_DARK -> "黑暗料理" to Color(0xFF6B3FA0)
-                                K_POTATO -> "黄焖土豆" to Color(0xFF9A6A00)
                                 else -> null
                             }
                             if (tag != null) {
@@ -809,6 +844,26 @@ fun CatchOrderScreen(
                                         .clip(RoundedCornerShape(50))
                                         .background(tag.second.copy(alpha = 0.92f))
                                         .padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                            // 加命主角：头顶大红底白字「♥ +1 命」，跟着心跳放大缩小
+                            if (d.kind == K_POTATO) {
+                                Text(
+                                    "♥ +1 命",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color.White,
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .offset(y = (-11).dp)
+                                        .graphicsLayer {
+                                            val sc = 1f + 0.10f * potatoShine
+                                            scaleX = sc; scaleY = sc
+                                        }
+                                        .clip(RoundedCornerShape(50))
+                                        .background(Color(0xFFE0453A))
+                                        .border(1.2.dp, Color.White, RoundedCornerShape(50))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
                             if (d.kind == K_DARK) {
@@ -931,6 +986,16 @@ fun CatchOrderScreen(
                             )
                         }
                     }
+                    // 加命提示：生命 +1（黄焖土豆）
+                    if (showLifeGain) {
+                        key(lifeGainToken) {
+                            LifeGainFx(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .offset(y = (-96).dp)
+                            )
+                        }
+                    }
                     // 生效中的道具
                     Row(
                         Modifier.align(Alignment.TopStart).padding(8.dp),
@@ -945,7 +1010,7 @@ fun CatchOrderScreen(
             if (phase == GamePhase.INTRO) {
                 LevelBanner(
                     level = 1,
-                    goal = "初始 ${startLives} 条命（上限 ${maxLives}）· 漏接菜 / 黑暗料理 -1 命 · 星星集 3 颗进暴走 · 饭团加命 · 大碗变大 · 风扇减速",
+                    goal = "初始 ${startLives} 条命（上限 ${maxLives}）· 漏接菜 / 黑暗料理 -1 命 · 星星集 3 颗进暴走 · 黄焖土豆 +1 命（漏了不扣命）· 大碗变大 · 风扇减速",
                     accent = game.accent,
                     title = "哐哐开吃",
                     hideTag = true,
@@ -1245,6 +1310,37 @@ private fun LifeLostFx(modifier: Modifier = Modifier) {
     )
 }
 
+/** 加命「生命 +1」（黄焖土豆）：金红大字弹出来再往上飘 */
+@Composable
+private fun LifeGainFx(modifier: Modifier = Modifier) {
+    val p = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { p.animateTo(1f, tween(900, easing = LinearEasing)) }
+    val t = p.value
+    val fade = if (t < 0.7f) 1f else ((1f - t) / 0.3f).coerceIn(0f, 1f)
+    val pop = when {
+        t < 0.16f -> 0.5f + (t / 0.16f) * 0.75f
+        t < 0.30f -> 1.25f - ((t - 0.16f) / 0.14f) * 0.25f
+        else -> 1f
+    }
+    Text(
+        "♥ 生命 +1",
+        fontSize = 28.sp,
+        fontStyle = FontStyle.Italic,
+        fontWeight = FontWeight.Black,
+        color = Color(0xFFE0453A),
+        style = TextStyle(
+            shadow = Shadow(color = Color(0xFFFFE082), blurRadius = 10f, offset = Offset(0f, 2f))
+        ),
+        modifier = modifier.graphicsLayer {
+            alpha = fade
+            scaleX = pop
+            scaleY = pop
+            translationY = -26f * t
+            rotationZ = 3f
+        }
+    )
+}
+
 /** 暴走开场艺术字：进入暴走模式 → 猛猛吃 */
 @Composable
 private fun RageArtWord(text: String, modifier: Modifier = Modifier) {
@@ -1298,7 +1394,7 @@ internal fun EffectPill(text: String, color: Color) {
 
 /**
  * 掉什么：不同菜品分值固定，越到后期高分菜越多、黑暗料理越密；头 12 秒不扔黑暗料理。
- * variant：0 常规 · 1 大份多（换个零食的第一种口味）· 2 惊喜多（大碗/风扇/饭团/土豆都更常见，黑暗料理少一点）
+ * variant：0 常规 · 1 大份多（换个零食的第一种口味）· 2 惊喜多（大碗/风扇/黄焖土豆都更常见，黑暗料理少一点）
  */
 private fun rollKind(elapsedMs: Int, lives: Int, maxLives: Int, variant: Int): Int {
     val heat = (elapsedMs / HEAT_MS).coerceIn(0f, 1f)
@@ -1311,9 +1407,9 @@ private fun rollKind(elapsedMs: Int, lives: Int, maxLives: Int, variant: Int): I
     add(K_DISH, (40f - heat * 26f) * if (variant == 2) 0.8f else 1f)
     add(K_BIG, (14f + heat * 10f) + if (variant == 1) 8f else 0f + (if (variant == 2) 4f else 0f))
     add(K_RUSH, (5f + heat * 13f) + if (variant == 1) 6f else 0f + (if (variant == 2) 4f else 0f))
-    add(K_POTATO, 2.2f * if (variant == 2) 1.7f else 1f)
+    // 黄焖土豆：唯一的加命道具。缺命时掉率明显抬高（约 7%），满血时也少量出现（白送 100 分）
+    add(K_POTATO, (if (lives < maxLives) 6.5f else 2.4f) * if (variant == 2) 1.6f else 1f)
     add(K_STAR, 5f + if (variant == 1) 2f else 0f)
-    if (lives < maxLives) add(K_RICE, 4.5f * if (variant == 2) 1.6f else 1f)
     add(K_BOWL, 3.6f * if (variant == 2) 1.7f else 1f)
     add(K_FAN, 3.6f * if (variant == 2) 1.7f else 1f)
     // 黑暗料理：越到后期越多（二次曲线，最后 30 秒明显变密）

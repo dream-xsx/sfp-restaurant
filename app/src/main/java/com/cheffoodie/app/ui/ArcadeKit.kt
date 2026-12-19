@@ -86,7 +86,7 @@ fun arcadeRevenue(gameId: String, score: Int): Int {
     }
 }
 
-/** 哐哐吃：初始 3 条命，靠饭团加到上限 5 条；老板节点再给初始 +1/节点（最多 +2） */
+/** 哐哐吃：初始 3 条命，靠黄焖土豆加到上限 5 条；老板节点再给初始 +1/节点（最多 +2） */
 const val CATCH_START_LIVES = 3
 const val CATCH_MAX_LIVES = 5
 
