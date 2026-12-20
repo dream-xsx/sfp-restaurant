@@ -55,8 +55,20 @@ const CHAT_SALT_MAX = 64;           // 聊天密钥的派生盐（base64），�
 const CHAT_WRAP_MAX = 400;          // 被口令密钥包起来的聊天密钥
 const CHAT_PHOTO_MAX_BYTES = 400_000; // 聊天图比菜品图小：客户端压到 ~200KB
 const PASS_MAX_LEN = 20;
-// 管理类接口（清库）的令牌：只在环境变量里，不进代码、不进仓库
-const ADMIN_TOKEN = String(process.env.ADMIN_TOKEN || '');
+// 管理类接口（管理台/清库）的令牌：环境变量优先，其次同目录 admin.key（本地生成、gitignore 不入库，随部署目录上传）
+function loadAdminToken() {
+  const env = String(process.env.ADMIN_TOKEN || '').trim();
+  if (env) return env;
+  try { return fs.readFileSync(path.join(__dirname, 'admin.key'), 'utf8').trim(); } catch (e) { return ''; }
+}
+const ADMIN_TOKEN = loadAdminToken();
+function adminTokenOk(req, body) {
+  if (!ADMIN_TOKEN) return false;
+  const got = String(req.headers['x-admin-token'] || (body && body.token) || '');
+  const a = Buffer.from(got);
+  const b = Buffer.from(ADMIN_TOKEN);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 
 
 let db = { kitchens: {} };
@@ -158,10 +170,12 @@ function listBackups() {
       .sort()
       .reverse()
       .map((name) => {
-        let ok = false, kitchens = 0, bytes = 0, content = 0;
+        let ok = false, kitchens = 0, bytes = 0, content = 0, mtime = 0;
         try {
           const file = path.join(BACKUP_DIR, name);
-          bytes = fs.statSync(file).size;
+          const st = fs.statSync(file);
+          bytes = st.size;
+          mtime = st.mtimeMs;
           const j = JSON.parse(fs.readFileSync(file, 'utf8'));
           ok = !!(j && typeof j === 'object' && j.kitchens);
           if (ok) {
@@ -174,7 +188,7 @@ function listBackups() {
               (k.chat && Array.isArray(k.chat.items) ? k.chat.items.length : 0), 0);
           }
         } catch (e) { /* ok 保持 false */ }
-        return { name, ok, kitchens, bytes, content };
+        return { name, ok, kitchens, bytes, content, mtime };
       });
   } catch (e) {
     return [];
@@ -516,6 +530,82 @@ function dirBytes(dir) {
 }
 
 
+const PHOTO_REF_RE = /\/api\/photos\/([A-Za-z0-9._-]+)/g;
+/** 一间厨房的数据里引用到的所有照片文件名 */
+function photoRefsIn(obj) {
+  const out = new Set();
+  let s = '';
+  try { s = JSON.stringify(obj || {}); } catch (e) { return out; }
+  let m;
+  PHOTO_REF_RE.lastIndex = 0;
+  while ((m = PHOTO_REF_RE.exec(s))) out.add(m[1]);
+  return out;
+}
+/** 厨房最近一次动静的时间（用于管理台排序/判断哪些是僵尸厨房） */
+function lastActiveAt(k) {
+  let max = Number(k.createdAt) || 0;
+  const limit = nowMs() + 86400000;
+  const take = (v) => { v = Number(v) || 0; if (v > max && v <= limit) max = v; };
+  for (const e of (k.events || [])) take(e && e.at);
+  for (const o of (k.orders || [])) take(o && (o.at || o.createdAt));
+  const c = k.chat || {};
+  for (const m of (c.items || [])) take(m && m.at);
+  try { for (const list of Object.values(k.arcade || {})) for (const e of (list || [])) take(e && e.at); } catch (e) {}
+  if (k.pantry) take(k.pantry.updatedAt);
+  return max;
+}
+/** 管理台列表里一间厨房的摘要（不含口令等敏感字段） */
+function kitchenStats(code, k) {
+  const photos = photoRefsIn(k);
+  let photoBytes = 0;
+  for (const f of photos) {
+    try { photoBytes += fs.statSync(path.join(PHOTO_DIR, f)).size; } catch (e) {}
+  }
+  let bytes = 0;
+  try { bytes = Buffer.byteLength(JSON.stringify(k), 'utf8'); } catch (e) {}
+  const c = chatOf(k);
+  const arcadeObj = (k.arcade && typeof k.arcade === 'object' && !Array.isArray(k.arcade)) ? k.arcade : {};
+  const arcadeCount = Object.values(arcadeObj).reduce((n, arr) => n + (Array.isArray(arr) ? arr.length : 0), 0);
+  return {
+    code,
+    chefName: String(k.chefName || ''),
+    isOpen: k.isOpen !== false,
+    hasPass: !!(k.pass && k.pass.hash),
+    createdAt: Number(k.createdAt) || 0,
+    lastActiveAt: lastActiveAt(k),
+    rev: Number(k.rev) || 0,
+    dishes: (k.dishes || []).length,
+    orders: (k.orders || []).length,
+    chatCount: c.seq,
+    chatKept: c.items.length,
+    arcade: arcadeCount,
+    pantryItems: (k.pantry && Array.isArray(k.pantry.items)) ? k.pantry.items.length : 0,
+    photos: photos.size,
+    photoBytes,
+    bytes
+  };
+}
+/** 删一间厨房，并顺手清掉只被它引用的照片与聊天归档（别的厨房还在用的照片不动） */
+function purgeKitchenData(code) {
+  const k = db.kitchens[code];
+  if (!k) return null;
+  const refs = photoRefsIn(k);
+  delete db.kitchens[code];
+  try { fs.rmSync(path.join(CHAT_ARCHIVE_DIR, code + '.jsonl'), { force: true }); } catch (e) {}
+  const still = new Set();
+  for (const c2 of Object.keys(db.kitchens)) {
+    const other = db.kitchens[c2];
+    if (other && typeof other === 'object') for (const f of photoRefsIn(other)) still.add(f);
+  }
+  let removedPhotos = 0;
+  for (const f of refs) {
+    if (still.has(f)) continue;
+    try { fs.rmSync(path.join(PHOTO_DIR, f), { force: true }); removedPhotos++; } catch (e) {}
+  }
+  try { fs.rmSync(path.join(PHOTO_DIR, code), { recursive: true, force: true }); } catch (e) {}
+  return { removedPhotos };
+}
+
 /** 客户端推上来的食材清单统一过一遍：限长、限条数、字段兜底 */
 function normalizePantry(p, ping) {
   return {
@@ -549,7 +639,7 @@ function send(res, status, obj) {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'content-type, x-pass-key',
+    'Access-Control-Allow-Headers': 'content-type, x-pass-key, x-admin-token',
     'Access-Control-Allow-Methods': 'GET,POST,DELETE,OPTIONS'
   });
   res.end(body);
@@ -599,16 +689,16 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
-  // ---------- 运维：备份 / 导出 / 恢复 ----------
-  // 只在配了 ADMIN_TOKEN 的环境可用（本地运维）。托管沙箱没配就是 403，
-  // 跨厨房的全量数据不能靠一个公开接口裸露出去。
+  // ---------- 运维/管理台：备份 / 导出 / 恢复 / 厨房管理 ----------
+  // 令牌来自 ADMIN_TOKEN 环境变量，或同目录 admin.key（本地生成、随部署上传、不进仓库）。
+  // 两者都没有时这些接口关闭；跨厨房的全量数据不能靠一个公开接口裸露出去。
   if (url.pathname.startsWith('/api/admin/') && url.pathname !== '/api/admin/purge-legacy') {
     const sub = url.pathname.slice('/api/admin/'.length);
     const body = req.method === 'POST' ? await readBody(req) : {};
     if (!ADMIN_TOKEN) {
-      return send(res, 403, { ok: false, error: 'admin_disabled', message: '这个环境没配 ADMIN_TOKEN，管理接口已关闭' });
+      return send(res, 403, { ok: false, error: 'admin_disabled', message: '这个环境没配管理令牌（ADMIN_TOKEN 或 admin.key），管理接口已关闭' });
     }
-    if (String(req.headers['x-admin-token'] || body.token || '') !== ADMIN_TOKEN) {
+    if (!adminTokenOk(req, body)) {
       return send(res, 403, { ok: false, error: 'bad_admin_token', message: '管理令牌不对' });
     }
     // GET /api/admin/backups —— 快照清单
@@ -621,6 +711,7 @@ const server = http.createServer(async (req, res) => {
     }
     // POST /api/admin/snapshot —— 手动拍一张（部署/改代码前先调一次最稳）
     if (sub === 'snapshot' && req.method === 'POST') {
+      flush(); // 先把内存里的最新状态落盘，快照才不会缺刚发生的变化
       const name = snapshot('manual');
       return send(res, 200, { ok: !!name, name, items: listBackups().length });
     }
@@ -633,6 +724,7 @@ const server = http.createServer(async (req, res) => {
     }
     // POST /api/admin/restore —— 全量恢复（body 可以是导出包，或是 {name} 指向某份快照）
     if (sub === 'restore' && req.method === 'POST') {
+      flush();
       const before = snapshot('before-restore');
       if (body.name) {
         const hit = restoreFromBackup(body.name);
@@ -649,6 +741,7 @@ const server = http.createServer(async (req, res) => {
     }
     // POST /api/admin/reset-arcade —— 手动清空所有厨房的小游戏排行榜（分数机制改版时配套用；正常启动也会自动迁移一次）
     if (sub === 'reset-arcade' && req.method === 'POST') {
+      flush();
       const before = snapshot('before-reset-arcade');
       let wiped = 0;
       for (const code of Object.keys(db.kitchens)) {
@@ -661,6 +754,66 @@ const server = http.createServer(async (req, res) => {
       flush();
       return send(res, 200, { ok: true, wiped, snapshot: before });
     }
+    // GET /api/admin/kitchens —— 全部厨房概览（管理台首页）
+    if (sub === 'kitchens' && req.method === 'GET') {
+      const items = Object.keys(db.kitchens).map((code) => {
+        const k = db.kitchens[code];
+        if (!k || typeof k !== 'object') return { code, broken: true, bytes: 0 };
+        return kitchenStats(code, k);
+      }).sort((a, b) => (b.lastActiveAt || 0) - (a.lastActiveAt || 0));
+      let dataBytes = 0;
+      try { dataBytes = fs.statSync(DATA_FILE).size; } catch (e) {}
+      const photos = dirBytes(PHOTO_DIR);
+      const archive = dirBytes(CHAT_ARCHIVE_DIR);
+      const today = new Date();
+      const dayKey = today.getFullYear() + '-' + (today.getMonth() + 1) + '-' + today.getDate();
+      return send(res, 200, {
+        ok: true,
+        now: nowMs(),
+        totals: {
+          kitchens: Object.keys(db.kitchens).length,
+          dataBytes,
+          photoBytes: photos.bytes,
+          photoCount: photos.count,
+          archiveBytes: archive.bytes,
+          requestsToday: reqByDay[dayKey] || 0,
+          requestsSinceBoot: reqCount,
+          uptimeHours: Number(((nowMs() - bootAt) / 3600000).toFixed(1)),
+          backups: listBackups().filter((b) => b.ok).length,
+          arcadeRule: ARCADE_RULE
+        },
+        items
+      });
+    }
+    // GET /api/admin/kitchen/:code —— 单间厨房详情（内容审阅；口令哈希不外露）
+    const mDetail = sub.match(/^kitchen\/([A-Za-z0-9]+)$/);
+    if (mDetail && req.method === 'GET') {
+      const code = mDetail[1].toUpperCase();
+      const k = db.kitchens[code];
+      if (!k || typeof k !== 'object') return send(res, 404, { ok: false, error: 'kitchen_not_found' });
+      let detail;
+      try { detail = JSON.parse(JSON.stringify(k)); } catch (e) { detail = Object.assign({}, k); }
+      detail.pass = k.pass ? { hasPass: true } : null;
+      return send(res, 200, { ok: true, stats: kitchenStats(code, k), kitchen: detail });
+    }
+    // POST /api/admin/kitchen/:code/purge {confirmCode} —— 管理台删厨房（先拍快照，再删数据与照片）
+    const mPurge = sub.match(/^kitchen\/([A-Za-z0-9]+)\/purge$/);
+    if (mPurge && req.method === 'POST') {
+      const code = mPurge[1].toUpperCase();
+      const k = db.kitchens[code];
+      if (!k || typeof k !== 'object') return send(res, 404, { ok: false, error: 'kitchen_not_found' });
+      if (String(body.confirmCode || '').trim().toUpperCase() !== code) {
+        return send(res, 400, { ok: false, error: 'confirm_mismatch', message: '需要把厨房码再输一遍确认' });
+      }
+      flush(); // 确保快照里是删之前的最新状态（含刚发生、还没落盘的改动）
+      const before = snapshot('before-purge-' + code);
+      const r = purgeKitchenData(code);
+      flush();
+      return send(res, 200, {
+        ok: true, removed: code, removedPhotos: (r && r.removedPhotos) || 0,
+        snapshot: before, remained: Object.keys(db.kitchens).length
+      });
+    }
     return send(res, 404, { ok: false, error: 'not_found' });
   }
 
@@ -668,12 +821,11 @@ const server = http.createServer(async (req, res) => {
   // 只删没有 pass.key 的老房，新架构建的厨房一律不动（误调也伤不到现在的数据）。
   if (url.pathname === '/api/admin/purge-legacy' && req.method === 'POST') {
     const body = await readBody(req);
-    // 清库不能拿一个写在开源代码里的固定字符串当钥匙。
-    // 部署时配 ADMIN_TOKEN 才能用；没配就直接关闭（迁移已做完，平时用不到）。
+    // 清库不能拿一个写在开源代码里的固定字符串当钥匙：要 ADMIN_TOKEN 或 admin.key。
     if (!ADMIN_TOKEN) {
-      return send(res, 403, { ok: false, error: 'admin_disabled', message: '这个环境没配 ADMIN_TOKEN，清库接口已关闭' });
+      return send(res, 403, { ok: false, error: 'admin_disabled', message: '这个环境没配管理令牌，清库接口已关闭' });
     }
-    if (String(req.headers['x-admin-token'] || body.token || '') !== ADMIN_TOKEN) {
+    if (!adminTokenOk(req, body)) {
       return send(res, 403, { ok: false, error: 'bad_admin_token', message: '管理令牌不对' });
     }
     const doomed = Array.isArray(body.codes)
@@ -683,12 +835,7 @@ const server = http.createServer(async (req, res) => {
         const k = db.kitchens[code];
         return k && !(k.pass && k.pass.key);
       });
-    for (const code of doomed) {
-      delete db.kitchens[code];
-      // 配图和归档也跟着走，别只删记录留着文件占地方
-      try { fs.rmSync(path.join(PHOTO_DIR, code), { recursive: true, force: true }); } catch (e) {}
-      try { fs.rmSync(path.join(CHAT_ARCHIVE_DIR, code + '.jsonl'), { force: true }); } catch (e) {}
-    }
+    for (const code of doomed) purgeKitchenData(code);
     flush();
     return send(res, 200, {
       ok: true, removed: doomed.length, remained: Object.keys(db.kitchens).length, codes: doomed
@@ -699,6 +846,17 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     return res.end(landing());
+  }
+
+  // 管理台页面（/admin?sharecode=...）；页面本身不含数据，全部走 /api/admin/* 且要令牌
+  if (url.pathname === '/admin' && req.method === 'GET') {
+    try {
+      const html = fs.readFileSync(path.join(__dirname, 'admin.html'), 'utf8');
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(html);
+    } catch (e) {
+      return send(res, 500, { ok: false, error: 'admin_page_missing', message: 'admin.html 没找到' });
+    }
   }
 
   // GET /api/photos/:file —— 菜品照片（开发模式下上传的）
@@ -1282,6 +1440,7 @@ const server = http.createServer(async (req, res) => {
       if (pack.code && String(pack.code).toUpperCase() !== code) {
         return send(res, 400, { ok: false, error: 'code_mismatch', message: '备份属于另一间厨房' });
       }
+      flush();
       const before = snapshot('before-restore-' + code);
       const next = Object.assign({}, pack, { code });
       if (!Array.isArray(next.dishes)) next.dishes = [];
@@ -1306,10 +1465,9 @@ const server = http.createServer(async (req, res) => {
     // POST /api/kitchen/:code/purge  —— 房主自己关掉这间厨房（要口令指纹，和其他写接口同一道门）
     // 之前没有任何「删房」入口，厨房只增不减；这也让测试房能自己收干净。
     if (parts[3] === 'purge' && parts.length === 4 && req.method === 'POST') {
-      delete db.kitchens[code];
-      try { fs.rmSync(path.join(CHAT_ARCHIVE_DIR, code + '.jsonl'), { force: true }); } catch (e) {}
+      const r = purgeKitchenData(code);
       flush();
-      return send(res, 200, { ok: true, code, remained: Object.keys(db.kitchens).length });
+      return send(res, 200, { ok: true, code, removedPhotos: (r && r.removedPhotos) || 0, remained: Object.keys(db.kitchens).length });
     }
   }
 

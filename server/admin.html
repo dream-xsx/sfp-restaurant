@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>sfp餐馆 · 云端厨房管理台</title>
+<style>
+:root{--bg1:#FFF8F1;--bg2:#FFE9D6;--ink:#2B1D16;--muted:#7A6456;--line:#F0E0D2;--card:#fff;--accent:#C13F1B;--green:#3F8F5B;--red:#C0392B;--amber:#B7791F}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;color:var(--ink);
+  background:linear-gradient(160deg,var(--bg1),var(--bg2));min-height:100vh}
+button{font-family:inherit;cursor:pointer}
+.wrap{max-width:1080px;margin:0 auto;padding:22px 16px 60px}
+/* 登录 */
+.login{min-height:100vh;display:grid;place-items:center;padding:20px}
+.login .box{background:#fff;border-radius:24px;padding:34px 30px;max-width:400px;width:100%;
+  box-shadow:0 18px 50px rgba(43,29,22,.12);text-align:center}
+.login h1{font-size:22px;margin:0 0 6px}
+.login p{color:var(--muted);font-size:13px;line-height:1.7;margin:6px 0 18px}
+.inp{width:100%;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;font-size:15px;outline:none;background:#FFFDFB;color:var(--ink)}
+.inp:focus{border-color:var(--accent)}
+.btn{border:none;border-radius:12px;padding:11px 16px;font-size:14px;font-weight:600;background:#F5E7DA;color:var(--ink);transition:transform .05s}
+.btn:active{transform:scale(.98)}
+.btn.primary{background:var(--accent);color:#fff}
+.btn.ghost{background:transparent;border:1.5px solid var(--line);color:var(--muted)}
+.btn.danger{background:var(--red);color:#fff}
+.btn.small{padding:7px 12px;font-size:13px;border-radius:10px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.err{color:var(--red);font-size:13px;margin-top:10px;min-height:18px}
+/* 顶部 */
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto}
+.logo{width:38px;height:38px;border-radius:12px;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:800;font-size:18px}
+.brand h1{font-size:19px;margin:0;line-height:1.2}
+.brand small{color:var(--muted);font-size:12px}
+/* 统计卡 */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.stat{background:var(--card);border-radius:16px;padding:14px 16px;box-shadow:0 6px 18px rgba(43,29,22,.06)}
+.stat b{display:block;font-size:22px;line-height:1.25}
+.stat span{color:var(--muted);font-size:12px}
+.stat.warn b{color:var(--amber)}
+/* 工具条 */
+.tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.tools .search{flex:1;min-width:180px}
+.tools .search .inp{padding:10px 12px;font-size:14px}
+/* 厨房列表 */
+.list{display:grid;gap:12px}
+.kcard{background:var(--card);border-radius:18px;padding:16px 18px;box-shadow:0 6px 18px rgba(43,29,22,.06)}
+.khead{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.kname{font-size:17px;font-weight:700}
+.code{font-family:ui-monospace,Consolas,monospace;background:#FDF0E5;color:var(--accent);border-radius:8px;padding:2px 8px;font-size:13px;font-weight:700;letter-spacing:.5px}
+.tag{font-size:11px;font-weight:700;border-radius:100px;padding:3px 9px;background:#E9F3EC;color:var(--green)}
+.tag.off{background:#F1EDE9;color:var(--muted)}
+.tag.chat{background:#EEF2FB;color:#4059A6}
+.ktime{color:var(--muted);font-size:12px;margin-left:auto;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.chip{font-size:12px;color:#5D4A3F;background:#FAF2EA;border-radius:100px;padding:4px 10px}
+.chip b{color:var(--ink)}
+.kfoot{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.kfoot .sz{color:var(--muted);font-size:12px;margin-right:auto}
+.empty,.hint{color:var(--muted);font-size:13px;text-align:center;padding:26px 10px}
+/* 弹层 */
+.mask{position:fixed;inset:0;background:rgba(43,29,22,.42);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+.modal{background:#fff;border-radius:22px;width:100%;max-width:720px;max-height:86vh;display:flex;flex-direction:column;box-shadow:0 24px 70px rgba(43,29,22,.3)}
+.modal.narrow{max-width:430px}
+.mhead{display:flex;align-items:center;gap:10px;padding:18px 20px 12px;border-bottom:1px solid var(--line)}
+.mhead h2{font-size:17px;margin:0;flex:1}
+.mbody{padding:14px 20px;overflow:auto}
+.mfoot{padding:12px 20px 16px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.x{border:none;background:#F5E7DA;width:30px;height:30px;border-radius:50%;font-size:15px;color:var(--muted)}
+.sec{margin:0 0 16px}
+.sec h3{font-size:13px;color:var(--muted);margin:0 0 8px;letter-spacing:.5px;text-transform:uppercase}
+.sec .sub{font-size:12px;color:var(--muted);font-weight:400;margin-left:6px;text-transform:none;letter-spacing:0}
+.dishes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.dish{display:flex;gap:8px;align-items:center;background:#FFFBF7;border:1px solid var(--line);border-radius:12px;padding:8px}
+.dish img,.noimg{width:44px;height:44px;border-radius:10px;object-fit:cover;flex:none;background:#F5E7DA;display:grid;place-items:center;font-size:10px;color:var(--muted)}
+.dn{font-size:13px;font-weight:600;word-break:break-all}
+.dm{font-size:11px;color:var(--muted);word-break:break-all;margin-top:2px}
+.rowline{display:flex;gap:8px;font-size:13px;padding:6px 0;border-bottom:1px dashed var(--line);flex-wrap:wrap}
+.rowline:last-child{border-bottom:none}
+.rowline .r{margin-left:auto;color:var(--muted);font-size:12px;white-space:nowrap}
+.pill{display:inline-block;font-size:11px;border-radius:6px;padding:1px 6px;background:#FAF2EA;color:#5D4A3F;margin-left:4px}
+.pill.green{background:#E9F3EC;color:var(--green)}
+.pill.amber{background:#FDF3E1;color:var(--amber)}
+.pill.blue{background:#EEF2FB;color:#4059A6}
+.bak{display:flex;align-items:center;gap:8px;font-size:13px;padding:8px 0;border-bottom:1px dashed var(--line);flex-wrap:wrap}
+.bak:last-child{border:none}
+.bak .name{font-family:ui-monospace,Consolas,monospace;font-size:12px;word-break:break-all}
+.bak .meta{color:var(--muted);font-size:12px}
+.bak .btn{margin-left:auto}
+.warnbox{background:#FDF3E1;color:#8A5A10;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.7;margin:8px 0}
+/* toast */
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#2B1D16;color:#fff;padding:11px 18px;border-radius:100px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.25);z-index:99;max-width:90vw}
+@media(max-width:560px){.ktime{margin-left:0;width:100%}.stat b{font-size:19px}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(function () {
+  'use strict';
+  var SC = new URLSearchParams(location.search).get('sharecode') || '';
+  var LS_KEY = 'sfp_admin_token';
+  var token = localStorage.getItem(LS_KEY) || '';
+  var S = { loading: true, data: null, filter: '', modal: null, toastTimer: null };
+
+  function el(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function withSC(u) {
+    if (!SC) return u;
+    return u + (u.indexOf('?') >= 0 ? '&' : '?') + 'sharecode=' + encodeURIComponent(SC);
+  }
+  function fmtBytes(n) {
+    n = Number(n) || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1048576).toFixed(2) + ' MB';
+  }
+  function fmtTime(ts) {
+    if (!ts) return '—';
+    var d = new Date(ts);
+    function p(x) { return x < 10 ? '0' + x : '' + x; }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  function ago(ts) {
+    if (!ts) return '—';
+    var diff = Date.now() - ts;
+    if (diff < 0) diff = 0;
+    if (diff < 60000) return '刚刚';
+    if (diff < 3600000) return Math.floor(diff / 60000) + ' 分钟前';
+    if (diff < 86400000) return Math.floor(diff / 3600000) + ' 小时前';
+    if (diff < 86400000 * 30) return Math.floor(diff / 86400000) + ' 天前';
+    return fmtTime(ts).slice(0, 10);
+  }
+  function toast(msg) {
+    var old = document.querySelector('.toast');
+    if (old) old.remove();
+    if (S.toastTimer) clearTimeout(S.toastTimer);
+    var t = document.createElement('div');
+    t.className = 'toast';
+    t.textContent = msg;
+    document.body.appendChild(t);
+    S.toastTimer = setTimeout(function () { t.remove(); }, 2600);
+  }
+  function api(path, opts) {
+    opts = opts || {};
+    var headers = Object.assign({}, opts.headers || {});
+    if (token) headers['x-admin-token'] = token;
+    if (opts.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+    return fetch(withSC('/api/' + path), Object.assign({}, opts, { headers: headers })).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (j) {
+        if (!j || !j.ok) {
+          var e = new Error((j && (j.message || j.error)) || ('HTTP ' + r.status));
+          e.status = r.status;
+          e.code = j && j.error;
+          throw e;
+        }
+        return j;
+      });
+    });
+  }
+
+  function render() {
+    var app = el('app');
+    if (S.loading) { app.innerHTML = '<div class="empty" style="padding-top:120px">加载中…</div>'; return; }
+    if (!S.data) { app.innerHTML = loginHtml(); bindLogin(); return; }
+    app.innerHTML = mainHtml() + modalHtml();
+    bindMain();
+  }
+
+  // ---------- 登录 ----------
+  var loginErr = '';
+  function loginHtml() {
+    return '<div class="login"><div class="box">' +
+      '<div class="logo" style="margin:0 auto 14px">🍳</div>' +
+      '<h1>云端厨房管理台</h1>' +
+      '<p>输入管理令牌后可查看全部厨房、内容与用量，并删除不需要的厨房。<br>令牌只保存在本机浏览器里。</p>' +
+      '<input id="tok" class="inp" type="password" placeholder="管理令牌（admin.key）" autocomplete="current-password">' +
+      '<div class="err" id="lerr">' + esc(loginErr) + '</div>' +
+      '<button id="loginBtn" class="btn primary" style="width:100%;margin-top:6px">进入管理台</button>' +
+      '</div></div>';
+  }
+  function bindLogin() {
+    var inp = el('tok'), btn = el('loginBtn');
+    if (!inp) return;
+    function go() {
+      var v = inp.value.trim();
+      if (!v) { el('lerr').textContent = '请输入管理令牌'; return; }
+      token = v;
+      btn.disabled = true;
+      loginErr = '';
+      api('admin/kitchens').then(function (j) {
+        localStorage.setItem(LS_KEY, token);
+        S.data = j;
+        S.loading = false;
+        refreshBackups();
+        render();
+      }).catch(function (e) {
+        btn.disabled = false;
+        token = '';
+        loginErr = (e.code === 'admin_disabled') ? '服务端未配置 admin.key，管理台不可用' : (e.code === 'bad_admin_token' ? '管理令牌不对，请重试' : e.message);
+        el('lerr').textContent = loginErr;
+      });
+    }
+    btn.onclick = go;
+    inp.onkeydown = function (e) { if (e.key === 'Enter') go(); };
+    inp.focus();
+  }
+
+  // ---------- 主界面 ----------
+  function mainHtml() {
+    var d = S.data || {}, t = d.totals || {};
+    var list = (d.items || []).filter(function (it) {
+      var q = S.filter.trim().toLowerCase();
+      if (!q) return true;
+      return (String(it.chefName || '') + ' ' + String(it.code || '')).toLowerCase().indexOf(q) >= 0;
+    });
+    var cards = list.map(kitchenCard).join('') || '<div class="empty">' + (S.filter ? '没有匹配的厨房' : '还没有厨房') + '</div>';
+    return '<div class="wrap">' +
+      '<div class="top"><div class="brand"><div class="logo">🍳</div><div><h1>云端厨房管理台</h1>' +
+      '<small>当前共 ' + esc(t.kitchens || 0) + ' 间厨房 · 库存数据 ' + fmtBytes(t.dataBytes) + '</small></div></div>' +
+      '<button class="btn small" id="btnRefresh">刷新</button>' +
+      '<button class="btn small" id="btnSnap">拍快照</button>' +
+      '<button class="btn small" id="btnExport">导出全量</button>' +
+      '<button class="btn small ghost" id="btnBackups">备份 ' + esc(t.backups || 0) + '</button>' +
+      '<button class="btn small ghost" id="btnLogout">退出</button></div>' +
+      '<div class="stats">' +
+        stat('厨房数', esc(t.kitchens || 0), '间') +
+        stat('数据文件', fmtBytes(t.dataBytes), 'kitchens.json') +
+        stat('照片', fmtBytes(t.photoBytes), esc(t.photoCount || 0) + ' 张') +
+        stat('聊天归档', fmtBytes(t.archiveBytes), '超出 400 条的部分') +
+        stat('今日请求', esc(t.requestsToday || 0), '启动后累计 ' + esc(t.requestsSinceBoot || 0)) +
+        stat('本次运行', esc(t.uptimeHours || 0) + ' h', 'arcadeRule ' + esc(t.arcadeRule || '-')) +
+      '</div>' +
+      '<div class="tools"><div class="search"><input id="flt" class="inp" placeholder="按厨房名或厨房码筛选…" value="' + esc(S.filter) + '"></div></div>' +
+      '<div class="list" id="klist">' + cards + '</div>' +
+      '</div>';
+  }
+  function stat(label, val, sub) {
+    return '<div class="stat"><span>' + label + '</span><b>' + val + '</b><span>' + sub + '</span></div>';
+  }
+  function kitchenCard(it) {
+    if (it.broken) {
+      return '<div class="kcard"><div class="khead"><span class="kname">（损坏的记录）</span><span class="code">' + esc(it.code) + '</span></div></div>';
+    }
+    return '<div class="kcard">' +
+      '<div class="khead"><span class="kname">' + esc(it.chefName || '未命名厨房') + '</span>' +
+      '<span class="code">' + esc(it.code) + '</span>' +
+      (it.isOpen ? '<span class="tag">营业中</span>' : '<span class="tag off">已歇业</span>') +
+      (it.hasPass ? '' : '<span class="tag off">无口令</span>') +
+      '<span class="ktime" title="' + esc(fmtTime(it.lastActiveAt)) + '">最近动静 ' + esc(ago(it.lastActiveAt)) + '</span></div>' +
+      '<div class="chips">' +
+        '<span class="chip">菜品 <b>' + esc(it.dishes) + '</b></span>' +
+        '<span class="chip">订单 <b>' + esc(it.orders) + '</b></span>' +
+        '<span class="chip">聊天 <b>' + esc(it.chatCount) + '</b></span>' +
+        '<span class="chip">小游戏成绩 <b>' + esc(it.arcade) + '</b></span>' +
+        '<span class="chip">食材柜 <b>' + esc(it.pantryItems) + '</b></span>' +
+        '<span class="chip">照片 <b>' + esc(it.photos) + '</b></span>' +
+      '</div>' +
+      '<div class="kfoot"><span class="sz">创建于 ' + esc(fmtTime(it.createdAt)) + ' · 数据 ' + fmtBytes(it.bytes) + (it.photoBytes ? ' · 照片 ' + fmtBytes(it.photoBytes) : '') + '</span>' +
+      '<button class="btn small" data-detail="' + esc(it.code) + '">查看内容</button>' +
+      '<button class="btn small danger" data-del="' + esc(it.code) + '" data-name="' + esc(it.chefName || '') + '">删除</button>' +
+      '</div></div>';
+  }
+  function bindMain() {
+    var q;
+    if (el('btnRefresh')) el('btnRefresh').onclick = function () { loadAll(true); };
+    if (el('btnLogout')) el('btnLogout').onclick = function () { localStorage.removeItem(LS_KEY); token = ''; S.data = null; S.modal = null; render(); };
+    if (el('btnSnap')) el('btnSnap').onclick = function () { api('admin/snapshot', { method: 'POST', body: '{}' }).then(function (j) { toast(j.ok ? '快照已拍：' + j.name : '失败'); loadAll(true); }).catch(showErr); };
+    if (el('btnExport')) el('btnExport').onclick = exportAll;
+    if (el('btnBackups')) el('btnBackups').onclick = function () { S.modal = { type: 'backups' }; render(); };
+    if (el('flt')) {
+      el('flt').oninput = function (e) { S.filter = e.target.value; render(); var f = el('flt'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } };
+    }
+    var list = el('klist');
+    if (list) {
+      list.onclick = function (e) {
+        var b = e.target.closest('button');
+        if (!b) return;
+        if (b.dataset.detail) openDetail(b.dataset.detail);
+        if (b.dataset.del) askDelete(b.dataset.del, b.dataset.name);
+      };
+    }
+    bindModal();
+  }
+  function showErr(e) { toast(e && e.message ? e.message : '出错了'); if (e && e.code === 'bad_admin_token') { localStorage.removeItem(LS_KEY); token = ''; S.data = null; loginErr = '登录已失效，请重新输入令牌'; render(); } }
+  function loadAll(showToast) {
+    return api('admin/kitchens').then(function (j) {
+      S.data = j; S.loading = false;
+      refreshBackups();
+      render();
+      if (showToast) toast('已刷新');
+    }).catch(showErr);
+  }
+  function refreshBackups() {
+    api('admin/backups').then(function (j) { S.backups = j.items || []; if (S.modal && S.modal.type === 'backups') render(); }).catch(function () {});
+  }
+  function exportAll() {
+    fetch(withSC('/api/admin/export'), { headers: { 'x-admin-token': token } }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.ok) throw new Error((j && (j.message || j.error)) || '导出失败');
+      var blob = new Blob([JSON.stringify(j, null, 1)], { type: 'application/json' });
+      var a = document.createElement('a');
+      var d = new Date();
+      function p(x) { return x < 10 ? '0' + x : '' + x; }
+      a.href = URL.createObjectURL(blob);
+      a.download = 'chef-foodie-kitchens-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+      toast('已导出全部厨房数据');
+    }).catch(showErr);
+  }
+
+  // ---------- 查看厨房内容 ----------
+  function openDetail(code) {
+    S.modal = { type: 'detail', code: code, loading: true, res: null };
+    render();
+    api('admin/kitchen/' + encodeURIComponent(code)).then(function (j) {
+      if (!S.modal || S.modal.type !== 'detail' || S.modal.code !== code) return;
+      S.modal.loading = false; S.modal.res = j;
+      render();
+    }).catch(function (e) { S.modal = null; render(); showErr(e); });
+  }
+  function detailHtml(m) {
+    if (m.loading || !m.res) return modalWrap('厨房详情', '<div class="empty">加载中…</div>', '');
+    var k = m.res.kitchen || {}, s = m.res.stats || {};
+    var dishes = (k.dishes || []).map(function (d) {
+      var ph = (typeof d.photo === 'string' && /^\/api\/photos\/[A-Za-z0-9._-]+$/.test(d.photo)) ? d.photo : '';
+      return '<div class="dish">' + (ph ? '<img src="' + esc(withSC(ph)) + '" alt="" loading="lazy">' : '<div class="noimg">无图</div>') +
+        '<div><div class="dn">' + esc(d.name || d.title || d.id || '未命名') + '</div>' +
+        '<div class="dm">' + (d.price !== undefined && d.price !== null ? '¥' + esc(d.price) : '') +
+        ((d.note || d.desc) ? ' · ' + esc(d.note || d.desc) : '') + '</div></div></div>';
+    }).join('') || '<div class="empty">还没有菜品</div>';
+
+    var pantry = ((k.pantry && k.pantry.items) || []).map(function (it) {
+      var st = it.stock === 'OUT' ? '<span class="pill" style="background:#FBE9E7;color:#C0392B">缺货</span>' : (it.stock === 'LOW' ? '<span class="pill amber">快没了</span>' : '<span class="pill green">充足</span>');
+      return '<div class="rowline">' + esc(it.name) + st + (it.note ? '<span style="color:var(--muted)">' + esc(it.note) + '</span>' : '') + '</div>';
+    }).join('') || '<div class="empty">食材柜是空的</div>';
+
+    var arcadeObj = (k.arcade && typeof k.arcade === 'object') ? k.arcade : {};
+    var gameNames = { merge: '合成大龙虾', mole: '拍蒜', memory: '记菜单', catch: '哐哐吃' };
+    var arcade = Object.keys(arcadeObj).map(function (g) {
+      var arr = arcadeObj[g] || [];
+      var rows = arr.map(function (e, i) {
+        return '<div class="rowline">' + (i + 1) + '. ' + esc(e.name || '匿名') +
+          '<span class="pill">' + esc(e.score) + ' 分</span>' +
+          (e.level ? '<span class="pill blue">第 ' + esc(e.level) + ' 关</span>' : '') +
+          '<span class="r">' + esc(ago(e.at)) + '</span></div>';
+      }).join('');
+      return '<div style="margin-bottom:8px"><b style="font-size:13px">' + esc(gameNames[g] || g) + '</b>' + rows + '</div>';
+    }).join('') || '<div class="empty">还没有小游戏成绩</div>';
+
+    var orders = (k.orders || []).map(function (o) {
+      var names = (o.items || []).map(function (x) { return (x.name || x.dishName || x.id || '') + '×' + (x.qty || x.count || x.n || 1); }).join('、');
+      var stCls = o.status === 'DONE' || o.status === 'ACCEPTED' ? 'green' : (o.status === 'REJECTED' ? '' : 'amber');
+      return '<div class="rowline">' + esc(o.fromName || '吃货') + ' · ' + esc(names) +
+        '<span class="pill ' + stCls + '">' + esc(o.status || 'PENDING') + '</span>' +
+        '<span class="r">¥' + esc(o.total) + ' · ' + esc(ago(o.createdAt)) + '</span></div>';
+    }).join('') || '<div class="empty">还没有订单</div>';
+
+    var chatN = s.chatCount || 0;
+    var lastChat = '';
+    try {
+      var ci = (k.chat && k.chat.items) || [];
+      if (ci.length) lastChat = ci[ci.length - 1].at || 0;
+    } catch (e) {}
+    var chatInfo = '<div class="rowline">消息总数 <b>' + esc(chatN) + '</b>（主文件保留 ' + esc(s.chatKept || 0) + ' 条）' +
+      (lastChat ? '<span class="r">最近一条 ' + esc(ago(lastChat)) + '</span>' : '') + '</div>' +
+      '<div class="hint" style="padding:8px 0;text-align:left">聊天正文是端到端密文，服务端和管理台都看不到内容。</div>';
+
+    var events = (k.events || []).slice(-10).reverse().map(function (e) {
+      return '<div class="rowline">' + esc(e.type || '') + (e.orderId ? ' <span class="pill">' + esc(e.orderId) + '</span>' : '') +
+        '<span class="r">' + esc(ago(e.at)) + '</span></div>';
+    }).join('') || '<div class="empty">暂无事件</div>';
+
+    var body =
+      '<div class="chips" style="margin-top:0">' +
+        '<span class="chip">厨房码 <b>' + esc(k.code) + '</b></span>' +
+        '<span class="chip">店长 <b>' + esc(k.chefName || '—') + '</b></span>' +
+        '<span class="chip">' + (k.isOpen !== false ? '营业中' : '已歇业') + '</span>' +
+        '<span class="chip">口令 <b>' + ((k.pass && k.pass.hasPass) ? '已设置' : '未设置') + '</b></span>' +
+        '<span class="chip">创建 <b>' + esc(fmtTime(k.createdAt)) + '</b></span>' +
+        '<span class="chip">数据 <b>' + fmtBytes(s.bytes) + '</b></span>' +
+      '</div>' +
+      '<div class="sec"><h3>菜品 <span class="sub">' + (k.dishes || []).length + ' 道</span></h3><div class="dishes">' + dishes + '</div></div>' +
+      '<div class="sec"><h3>食材柜 <span class="sub">' + ((k.pantry && k.pantry.items) || []).length + ' 项</span></h3>' + pantry + '</div>' +
+      '<div class="sec"><h3>小游戏排行榜 <span class="sub">' + esc(s.arcade || 0) + ' 条</span></h3>' + arcade + '</div>' +
+      '<div class="sec"><h3>订单 <span class="sub">' + (k.orders || []).length + ' 单</span></h3>' + orders + '</div>' +
+      '<div class="sec"><h3>聊天 <span class="sub">' + esc((k.chat && k.chat.items || []).length) + ' 条在主文件</span></h3>' + chatInfo + '</div>' +
+      '<div class="sec"><h3>最近事件</h3>' + events + '</div>';
+
+    var foot = '<button class="btn" data-close>关闭</button>' +
+      '<button class="btn danger" data-del="' + esc(k.code) + '" data-name="' + esc(k.chefName || '') + '">删除这间厨房</button>';
+    return modalWrap((k.chefName || '厨房') + ' · ' + (k.code || ''), body, foot);
+  }
+
+  // ---------- 删除确认 ----------
+  function askDelete(code, name) {
+    S.modal = { type: 'delete', code: code, name: name, typed: '', busy: false };
+    render();
+  }
+  function deleteHtml(m) {
+    var ok = m.typed.trim().toUpperCase() === m.code;
+    var body = '<div class="warnbox">删除后这间厨房的菜品、订单、聊天、小游戏成绩、食材柜和它引用的照片都会被清掉，且<b>无法在页面上恢复</b>。<br>删除前服务端会自动拍一份快照（备份里可找回）。</div>' +
+      '<div style="font-size:13px;color:var(--muted);margin-bottom:8px">确认删除 <b>' + esc(m.name || '') + '</b> <span class="code">' + esc(m.code) + '</span>？请把厨房码再输一遍：</div>' +
+      '<input id="delCode" class="inp" placeholder="输入 ' + esc(m.code) + '" autocomplete="off" value="' + esc(m.typed) + '">';
+    var foot = '<button class="btn" data-close>取消</button>' +
+      '<button class="btn danger" id="delGo"' + (ok && !m.busy ? '' : ' disabled') + '>' + (m.busy ? '删除中…' : '确认删除') + '</button>';
+    return modalWrap('删除厨房', body, foot);
+  }
+
+  // ---------- 备份 ----------
+  function backupsHtml() {
+    var items = S.backups || [];
+    var rows = items.map(function (b) {
+      return '<div class="bak"><span class="name">' + esc(b.name) + '</span>' +
+        '<span class="meta">' + (b.ok ? fmtBytes(b.bytes) + ' · ' + (b.kitchens === undefined ? '' : b.kitchens + ' 间厨房 · ') + ago(b.mtime) : '不可用') + '</span>' +
+        (b.ok ? '<button class="btn small" data-restore="' + esc(b.name) + '">恢复此快照</button>' : '') + '</div>';
+    }).join('') || '<div class="empty">还没有快照</div>';
+    var body = '<div class="warnbox">恢复会把当前全部厨房数据覆盖成快照里的版本（恢复前会自动再拍一份当前状态）。</div>' + rows;
+    return modalWrap('数据快照', body, '<button class="btn" data-close>关闭</button>');
+  }
+  function doRestore(name) {
+    if (!confirm('确定把全部厨房数据恢复到 ' + name + ' 吗？当前状态会先自动备份。')) return;
+    api('admin/restore', { method: 'POST', body: JSON.stringify({ name: name }) }).then(function (j) {
+      S.modal = null; toast('已恢复，共 ' + j.kitchens + ' 间厨房'); loadAll();
+    }).catch(showErr);
+  }
+  function doPurge(code, btn) {
+    if (!S.modal || S.modal.type !== 'delete' || S.modal.busy) return;
+    S.modal.busy = true;
+    render();
+    api('admin/kitchen/' + encodeURIComponent(code) + '/purge', { method: 'POST', body: JSON.stringify({ confirmCode: code }) }).then(function (j) {
+      S.modal = null;
+      toast('已删除 ' + j.removed + '，剩余 ' + j.remained + ' 间厨房');
+      loadAll();
+    }).catch(function (e) {
+      if (S.modal) { S.modal.busy = false; }
+      render(); showErr(e);
+    });
+  }
+
+  // ---------- 弹层骨架 ----------
+  function modalWrap(title, body, foot) {
+    return '<div class="mask" data-mask><div class="modal' + (title === '删除厨房' ? ' narrow' : '') + '">' +
+      '<div class="mhead"><h2>' + esc(title) + '</h2><button class="x" data-close>✕</button></div>' +
+      '<div class="mbody">' + body + '</div>' +
+      (foot ? '<div class="mfoot">' + foot + '</div>' : '') +
+      '</div></div>';
+  }
+  function modalHtml() {
+    var m = S.modal;
+    if (!m) return '';
+    if (m.type === 'detail') return detailHtml(m);
+    if (m.type === 'delete') return deleteHtml(m);
+    if (m.type === 'backups') return backupsHtml();
+    return '';
+  }
+  function bindModal() {
+    var m = S.modal;
+    if (!m) return;
+    var mask = document.querySelector('[data-mask]');
+    if (mask) {
+      mask.addEventListener('mousedown', function (e) { if (e.target === mask) { S.modal = null; render(); } });
+      mask.addEventListener('click', function (e) {
+        var b = e.target.closest('button');
+        if (!b) return;
+        if (b.hasAttribute('data-close')) { S.modal = null; render(); return; }
+        if (b.dataset.del) { askDelete(b.dataset.del, b.dataset.name || ''); return; }
+        if (b.dataset.restore) { doRestore(b.dataset.restore); return; }
+        if (b.id === 'delGo' && S.modal && S.modal.type === 'delete') { doPurge(S.modal.code, b); return; }
+      });
+    }
+    var inp = el('delCode');
+    if (inp && S.modal && S.modal.type === 'delete') {
+      inp.oninput = function (e) {
+        var pos = e.target.selectionStart;
+        S.modal.typed = e.target.value;
+        render();
+        var ni = el('delCode');
+        if (ni) { ni.focus(); try { ni.setSelectionRange(pos, pos); } catch (err) {} }
+      };
+      inp.focus();
+    }
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && S.modal) { S.modal = null; render(); }
+  });
+
+  // ---------- 启动 ----------
+  function boot() {
+    if (token) {
+      S.loading = true; render();
+      api('admin/kitchens').then(function (j) {
+        S.data = j; S.loading = false;
+        refreshBackups();
+        render();
+      }).catch(function (e) {
+        S.loading = false;
+        if (e.code === 'bad_admin_token' || e.code === 'admin_disabled') {
+          localStorage.removeItem(LS_KEY); token = '';
+          loginErr = e.code === 'admin_disabled' ? '服务端未配置 admin.key，管理台不可用' : '令牌已失效，请重新输入';
+        } else { loginErr = e.message; }
+        render();
+      });
+    } else {
+      S.loading = false;
+      render();
+    }
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
