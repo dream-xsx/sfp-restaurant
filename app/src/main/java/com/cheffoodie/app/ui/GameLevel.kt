@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -96,13 +98,45 @@ data class AssistBridge(
     /** 传当前关卡；接单那种单关无尽局传坚持的秒数 */
     val ask: (Int) -> Unit,
     /** 复活用掉了：把云端那条清掉，别让对方屏幕一直挂着 */
-    val consume: () -> Unit,
-    /** 搭子答应后：送一件救场道具进背包，由玩家自己主动使用（不再自动复活） */
-    val gift: () -> Unit = {}
+    val consume: () -> Unit
 )
+
+/** 终局时背包里还能用的救场道具：点了立刻在暂停的这一局里生效 */
+data class RescueOption(val label: String, val onUse: () -> Unit)
+
+/** 搭子送来的临时救场道具：只能当前这局马上用，不能留到下一局 */
+data class AssistOffer(
+    val itemName: String,
+    val effect: String,
+    val onUse: () -> Unit,
+    val onDecline: () -> Unit
+)
+
+/** 游戏中点返回 / 系统返回：先确认再退出，防止误触把一局丢了 */
+@Composable
+fun ExitConfirmDialog(visible: Boolean, onKeep: () -> Unit, onLeave: () -> Unit) {
+    if (!visible) return
+    AlertDialog(
+        onDismissRequest = onKeep,
+        title = { Text("这局还没打完，要退出吗？", color = Tokens.Ink, fontWeight = FontWeight.Bold) },
+        text = { Text("退出后会按当前分数结算进榜。", color = Tokens.InkSoft, fontSize = 13.sp) },
+        confirmButton = {
+            TextButton(onClick = onLeave) {
+                Text("退出", color = Tokens.Red, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onKeep) {
+                Text("继续玩", color = Tokens.InkSoft)
+            }
+        },
+        containerColor = Color.White
+    )
+}
 
 /** 状态之外的说明：只写一句，不解释功能 */
 private fun assistHint(state: String): String = when (state) {
+    "wait" -> "原局先暂停着，等搭子点头…"
     "no" -> "搭子装没看见"
     "timeout" -> "喊破喉咙也没人应"
     "busy" -> "对方自己也在手忙脚乱"
@@ -124,7 +158,7 @@ fun AssistEntry(
             Spacer(Modifier.height(6.dp))
         }
         SecondaryButton(
-            text = if (bridge.state == "wait") "跪求搭子中…" else "喊搭子救场",
+            text = if (bridge.state == "wait") "已喊搭子，本局暂停中…" else "喊搭子救场",
             modifier = Modifier.fillMaxWidth(),
             enabled = bridge.state != "wait",
             tone = accent,
@@ -278,8 +312,12 @@ fun RunOverCard(
     /** 第二个再来按钮（哐哐吃：换个零食） */
     extraLabel: String? = null,
     onExtra: (() -> Unit)? = null,
-    /** 失败时把「喊搭子助力」摆出来；这一局已经用过就传 null */
+    /** 失败时把「喊搭子助力」摆出来；这一局已经用过或已经答应（改走 offer）就传 null */
     assist: AssistBridge? = null,
+    /** 终局时背包里还可用的救场道具（点一下直接在当前这局里生效） */
+    rescueOptions: List<RescueOption> = emptyList(),
+    /** 搭子答应后送来的临时道具：仅本局可用，不能留到下一局 */
+    assistOffer: AssistOffer? = null,
     onRetry: () -> Unit,
     onExit: () -> Unit
 ) {
@@ -358,6 +396,61 @@ fun RunOverCard(
         if (note.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
             Text(note, fontSize = 12.sp, color = Tokens.InkSoft, lineHeight = 18.sp)
+        }
+        if (rescueOptions.isNotEmpty() || assistOffer != null) {
+            Spacer(Modifier.height(12.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFFFFF3D6))
+                    .border(1.dp, Color(0xFFF0D49A), RoundedCornerShape(14.dp))
+                    .padding(10.dp)
+            ) {
+                Text(
+                    "还有道具能救场",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Color(0xFF9A5B12)
+                )
+                rescueOptions.forEach { opt ->
+                    Spacer(Modifier.height(6.dp))
+                    ArcadeSecondary(
+                        text = opt.label,
+                        modifier = Modifier.fillMaxWidth(),
+                        tone = game.accent,
+                        onClick = opt.onUse
+                    )
+                }
+                if (assistOffer != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "🤝 搭子送来了「${assistOffer.itemName}」",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Black,
+                        color = Color(0xFF2E6B3F)
+                    )
+                    Text(
+                        "只能本局马上用：${assistOffer.effect}（不能留到下一局）",
+                        fontSize = 10.5.sp,
+                        color = Tokens.InkSoft
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    ArcadePrimary(
+                        text = "马上用「${assistOffer.itemName}」",
+                        modifier = Modifier.fillMaxWidth(),
+                        tone = game.accent,
+                        onClick = assistOffer.onUse
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    ArcadeSecondary(
+                        text = "不用了，收摊",
+                        modifier = Modifier.fillMaxWidth(),
+                        tone = Tokens.InkSoft,
+                        onClick = assistOffer.onDecline
+                    )
+                }
+            }
         }
         if (assist != null) {
             Spacer(Modifier.height(16.dp))

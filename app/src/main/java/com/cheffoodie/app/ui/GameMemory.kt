@@ -175,6 +175,8 @@ fun MenuMemoryScreen(
     var hints by remember { mutableStateOf(listOf<String>()) }
     var endTitle by remember { mutableStateOf(bossRunTitle()) }
     var endRetryLabel by remember { mutableStateOf("再来一局") }
+    // 中途点返回：先弹确认，防误触
+    var confirmExit by remember { mutableStateOf(false) }
 
     val cfg = memoryConfig(level)
     val pairs = cfg.first
@@ -271,7 +273,7 @@ fun MenuMemoryScreen(
         submitted = false
         assistUsed = false
         // 注意：wishDish 不能在这里清掉——客人上一局刚说的「下次想吃的」要在这一局的牌堆里变成隐藏菜
-        if (assist.state == "ok") assist.consume()
+        if (assist.state == "ok" || assist.state == "wait") assist.consume()
         deal(1)
     }
 
@@ -290,8 +292,8 @@ fun MenuMemoryScreen(
         Sound.play(Sound.Cue.COVER, force = soundOn)
         timedOut = timeout
         val total = finalOf(score)
-        isNew = onRunOver(total, level)
-        submitted = true
+        // 先不提交：本局可能还会用续壶茶 / 搭子道具续上；真正收摊 / 下一局 / 退出时再由 settle() 提交一次
+        isNew = total > best
         if (timeout) {
             endTitle = "客人：那我先走了……"
             comment = "客人：我等得花都谢了……"
@@ -310,28 +312,62 @@ fun MenuMemoryScreen(
         pickWish()
     }
 
+    /** 真正收摊：按最终得分（含加成）结算进榜一次；没用上的搭子请求顺带清掉 */
+    fun settle() {
+        if (submitted) return
+        submitted = true
+        if (score > 0) onRunOver(finalOf(score), level)
+        if (assist.state == "wait" || assist.state == "ok") {
+            assistUsed = true
+            assist.consume()
+        }
+    }
+
     /** 中途退出：按当前分数结算进榜 */
     fun exit() {
         Sound.stopAmbient()
-        if (!submitted && score > 0) onRunOver(finalOf(score), level)
-        submitted = true
+        settle()
         onBack()
     }
 
-    /** 搭子点头了：这一关的牌原样留着，再等 5 秒接着记（与高级道具「续壶茶」同效果） */
+    /** 游戏中途点返回 / 系统返回：先确认再退出 */
+    fun requestExit() {
+        if (phase == GamePhase.PLAY || phase == GamePhase.CLEAR) confirmExit = true else exit()
+    }
+
+    /** 续壶茶：这一关的牌原样留着，再等 5 秒接着记（背包道具 / 搭子送的都是这个效果） */
     fun revive() {
         leftMs = 5_000
         timedOut = false
-        guestSay = "搭子来救场，马上就好！"
+        guestSay = "续壶茶续上了，客人又坐下了！"
+        Sound.play(Sound.Cue.ITEM, force = soundOn)
         phase = GamePhase.PLAY
         runId += 1
         Sound.startAmbient(force = soundOn)
     }
 
-    LaunchedEffect(assist.state, phase) {
-        if (phase != GamePhase.OVER || assistUsed || assist.state != "ok") return@LaunchedEffect
+    fun canSelfRescue(): Boolean = rescueLeft > 0 || (itemCounts["mm_refill"] ?: 0) > 0
+
+    fun useOwnRescue() {
+        if (phase != GamePhase.OVER) return
+        if (rescueLeft > 0) rescueLeft -= 1
+        else if (!onConsumeItem("mm_refill")) return
         assistUsed = true
-        assist.gift()   // 搭子送一件道具进背包，由玩家自己主动使用（不再自动复活）
+        if (assist.state == "wait" || assist.state == "ok") assist.consume()
+        revive()
+    }
+
+    /** 搭子答应送来的续壶茶：只能这局马上用，不能留到下一局 */
+    fun useAssistGift() {
+        if (phase != GamePhase.OVER || assistUsed) return
+        assistUsed = true
+        if (assist.state == "ok") assist.consume()
+        revive()
+    }
+
+    fun declineAssistGift() {
+        assistUsed = true
+        if (assist.state == "ok") assist.consume()
     }
 
     LaunchedEffect(phase) {
@@ -353,16 +389,10 @@ fun MenuMemoryScreen(
             if (freezeMs > 0) freezeMs = (freezeMs - 100).coerceAtLeast(0)
             else leftMs = (leftMs - 100).coerceAtLeast(0)
             if (leftMs <= 0) {
-                if (rescueLeft > 0) {
-                    rescueLeft -= 1
-                    leftMs = 5_000
-                    guestSay = "（续了壶热茶，客人又坐下了）"
-                    Sound.play(Sound.Cue.ITEM, force = soundOn)
-                } else {
-                    edgeFlashToken += 1
-                    finish(timeout = true)
-                    break
-                }
+                // 不再自动续：先进入终局暂停，由玩家在结算卡上选用续壶茶 / 搭子道具或直接收摊
+                edgeFlashToken += 1
+                finish(timeout = true)
+                break
             }
         }
     }
@@ -469,12 +499,12 @@ fun MenuMemoryScreen(
     } } else guestSay
 
     Box(Modifier.fillMaxSize()) {
-        // 系统返回键也走 exit()：中途退出同样按当前分数结算进榜
-        BackHandler { exit() }
+        // 系统返回键 / 顶栏返回：游戏中先确认再退出，防止误触把一局丢了
+        BackHandler { requestExit() }
         GameScaffold(
             game = game,
             best = best,
-            onBack = { exit() },
+            onBack = { requestExit() },
             level = level,
             soundOn = soundOn,
             onToggleSound = onToggleSound,
@@ -486,7 +516,7 @@ fun MenuMemoryScreen(
                 Spacer(Modifier.weight(1f))
                 PopScore(score = score, popToken = popToken, combo = chain, accent = game.accent, fontSize = 30)
             },
-            fail = phase == GamePhase.OVER,
+            fail = phase == GamePhase.OVER && !canSelfRescue() && (assistUsed || assist.state != "ok"),
             overlay = when (phase) {
                 GamePhase.CLEAR -> {
                     {
@@ -513,8 +543,25 @@ fun MenuMemoryScreen(
                             bonusPct = runBonusPct,
                             bonus = finalOf(score) - score,
                             retryLabel = endRetryLabel,
-                            assist = if (assistUsed) null else assist,
+                            rescueOptions = if (canSelfRescue()) {
+                                listOf(
+                                    RescueOption(
+                                        if (rescueLeft > 0) "用「续壶茶」（本局已备）再等 5 秒接着记"
+                                        else "用「续壶茶」×${itemCounts["mm_refill"] ?: 0} 再等 5 秒接着记"
+                                    ) { useOwnRescue() }
+                                )
+                            } else emptyList(),
+                            assistOffer = if (!assistUsed && assist.state == "ok") {
+                                AssistOffer(
+                                    itemName = "续壶茶",
+                                    effect = "客人再等 5 秒接着记",
+                                    onUse = { useAssistGift() },
+                                    onDecline = { declineAssistGift() }
+                                )
+                            } else null,
+                            assist = if (assistUsed || assist.state == "ok") null else assist,
                             onRetry = {
+                                settle()
                                 Sound.play(Sound.Cue.NEXT, force = soundOn)
                                 startRun()
                             },
@@ -631,6 +678,11 @@ fun MenuMemoryScreen(
         if (phase == GamePhase.PLAY && leftMs <= 8000) {
             UrgentFlash(active = true, modifier = Modifier.fillMaxSize())
         }
+        ExitConfirmDialog(
+            visible = confirmExit,
+            onKeep = { confirmExit = false },
+            onLeave = { confirmExit = false; exit() }
+        )
     }
 }
 

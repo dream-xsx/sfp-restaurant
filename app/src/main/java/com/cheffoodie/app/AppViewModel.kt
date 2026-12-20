@@ -350,14 +350,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return isNewRecord
     }
 
-    /** 过滤掉计分改版之前留在云端榜上的旧成绩（服务端重启也会清一次，这里保证旧榜立刻不再显示） */
-    private fun cleanBoard(m: Map<String, List<ArcadeScore>>): Map<String, List<ArcadeScore>> {
-        val since = store.arcadeRuleAt()
-        if (since <= 0L) return m
-        return m.mapValues { (_, list) -> list.filter { it.at >= since } }
-            .filterValues { it.isNotEmpty() }
-    }
-
     /** 强制拉一次榜单：开局、进大厅时用，平时跟着 2 秒轮询一起更新 */
     fun refreshArcade() {
         val c = cloud ?: return
@@ -467,31 +459,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val code = kitchen.code
         if (code.isBlank()) return
         viewModelScope.launch { runCatching { c.clearAssist(code) } }
-    }
-
-    /**
-     * 搭子答应后：送一件「自动救场」道具进背包，由玩家自己决定何时用（不再自动复活）。
-     * 每款游戏送一件与其救场方式等价的道具，开局时点「备好」即可生效。
-     */
-    fun claimAssistGift(gameId: String) {
-        val (itemId, name) = when (gameId) {
-            "merge" -> "mg_lucky" to "锦鲤砧板"
-            "mole" -> "ga_incense" to "长香"
-            "memory" -> "mm_refill" to "续壶茶"
-            "catch" -> "ct_revive" to "回魂汤"
-            else -> null to null
-        }
-        if (itemId != null && name != null) {
-            arcadeItems = arcadeItems + (itemId to ((arcadeItems[itemId] ?: 0) + 1))
-            store.saveArcadeItems(arcadeItems)
-            showBanner(
-                Banner(
-                    ++bannerSeq, "搭子送了你一件「$name」",
-                    "已放进背包，开局时点「备好」自己用", Tokens.Green, Glyph.Check
-                )
-            )
-        }
-        consumeAssist()
     }
 
     /** 推一步做菜进度，观看端靠它画动画 */    fun pushCookStep(orderId: String, stage: String, step: String, combo: Int, heat: Int) {
@@ -1944,8 +1911,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // 避免「轮询说有新消息 → 拉取刚好失败/撞上正在拉 → 游标却被吞掉 → 界面一直看不到」。
         if (st.chatSeq > serverChatSeq) refreshChat()
         cookStates = st.cook
-        // 成绩榜跟着轮询走：谁破了纪录，这边两秒内就能看到
-        arcadeBoard = cleanBoard(st.arcade)
+        // 成绩榜跟着轮询走：谁破了纪录，这边两秒内就能看到（以服务端为准，不做本机时间戳过滤）
+        arcadeBoard = st.arcade
         // 求助条同理：我发出去的那条一旦被点头，这一两秒内就知道能复活了
         assist = st.assist
         val asked = st.assist

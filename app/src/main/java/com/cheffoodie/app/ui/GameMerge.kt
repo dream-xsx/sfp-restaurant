@@ -262,6 +262,10 @@ fun MergePotScreen(
     var hints by remember { mutableStateOf(listOf<String>()) }
     var endTitle by remember { mutableStateOf(bossRunTitle()) }
     var mergeCount by remember { mutableIntStateOf(0) }
+    // 是否因为「盘子卡住」结束（决定终局能不能用消除 / 打乱道具救场）
+    var endedStuck by remember { mutableStateOf(false) }
+    // 中途点返回：先弹确认，防误触
+    var confirmExit by remember { mutableStateOf(false) }
 
     val haptic = LocalHapticFeedback.current
 
@@ -306,6 +310,7 @@ fun MergePotScreen(
         burstLevel = 0; burstBonus = 0; chainPop = 0
         mergeFx = emptyList()
         assistUsed = false
+        endedStuck = false
         // 小金钟：开局多 15 秒
         runTotalMs = START_MS + if ("mg_clock" in armed) 15_000 else 0
         leftMs = runTotalMs
@@ -318,7 +323,7 @@ fun MergePotScreen(
         showVictory = false
         runBonusPct = scoreBonusPct(armed)
         timePopText = ""
-        if (assist.state == "ok") assist.consume()
+        if (assist.state == "ok" || assist.state == "wait") assist.consume()
         boardSetup()
         // 锦鲤砧板：开局白送一块 4 级鸡腿
         if ("mg_lucky" in armed) {
@@ -339,9 +344,10 @@ fun MergePotScreen(
         eraseItem = null
         Sound.stopAmbient()
         Sound.play(Sound.Cue.COVER, force = soundOn)
+        endedStuck = stuckBoard
         val total = finalOf(score)
-        isNew = onRunOver(total, 1)
-        submitted = true
+        // 先不提交：本局可能还会用消除 / 打乱道具或搭子的如意漏勺救场；真正收摊 / 下一局 / 退出时再由 settle() 提交一次
+        isNew = total > best
         comment = randomBossComment()
         endTitle = if (stuckBoard) "老板：盘子满了，先给你换个锅？" else bossRunTitle()
         val top = topLevel(board)
@@ -358,44 +364,91 @@ fun MergePotScreen(
         hints = list
     }
 
+    /** 真正收摊：按最终得分（含加成）结算进榜一次；没用上的搭子请求顺带清掉 */
+    fun settle() {
+        if (submitted) return
+        submitted = true
+        if (score > 0) onRunOver(finalOf(score), 1)
+        if (assist.state == "wait" || assist.state == "ok") {
+            assistUsed = true
+            assist.consume()
+        }
+    }
+
     /** 中途退出：按当前分数结算进榜 */
     fun exit() {
         Sound.stopAmbient()
-        if (!submitted && score > 0) onRunOver(finalOf(score), 1)
-        submitted = true
+        settle()
         onBack()
     }
 
-    /**
-     * 搭把手：随机触发「打乱全场素材」或「如意漏勺」其中一种
-     * （如意漏勺＝替玩家捞走一块食材，优先最低级）；时间已耗尽则补 15 秒。
-     */
-    fun revive() {
-        if (Random.nextBoolean()) {
-            shuffleBoard()
-            note("搭子把全场素材打乱了！")
-            Sound.play(Sound.Cue.ITEM, force = soundOn)
-        } else {
+    /** 游戏中途点返回 / 系统返回：先确认再退出 */
+    fun requestExit() {
+        if (phase == GamePhase.PLAY) confirmExit = true else exit()
+    }
+
+    /** 终局救场后回到游戏：清掉上一手的特效与提示 */
+    fun resumeAfterRescue(pickTool: String? = null) {
+        eraseItem = pickTool
+        burstLevel = 0
+        burstBonus = 0
+        mergeFx = emptyList()
+        chainPop = 0
+        timePopText = ""
+        Sound.startAmbient(force = soundOn)
+        phase = GamePhase.PLAY
+    }
+
+    /** 盘子卡住时才需要救场：背包里的消除 / 打乱道具能腾格子 */
+    fun canSelfRescue(): Boolean = endedStuck && listOf("mg_sweep", "mg_ruyi", "mg_shuffle").any { (itemCounts[it] ?: 0) > 0 }
+
+    /** 用背包里的清盘小铲 / 如意漏勺：回到游戏并进入手动选点模式（真正点中才扣道具） */
+    fun usePickRescue(tool: String) {
+        if (phase != GamePhase.OVER || !endedStuck) return
+        if ((itemCounts[tool] ?: 0) <= 0) return
+        assistUsed = true
+        if (assist.state == "wait" || assist.state == "ok") assist.consume()
+        resumeAfterRescue(tool)
+        note(if (tool == "mg_sweep") "清盘小铲：点一块食材铲走" else "如意漏勺：点一块食材捞走")
+    }
+
+    /** 用背包里的打乱全场素材：重摆盘面，若还是无解则顺手腾走一块最低级食材 */
+    fun useShuffleRescue() {
+        if (phase != GamePhase.OVER || !endedStuck) return
+        if ((itemCounts["mg_shuffle"] ?: 0) <= 0) return
+        if (!onConsumeItem("mg_shuffle")) return
+        assistUsed = true
+        if (assist.state == "wait" || assist.state == "ok") assist.consume()
+        shuffleBoard()
+        if (stuck(board)) {
             val b = board.copyOf()
             val minLv = b.filter { it > 0 }.minOrNull()
             if (minLv != null) b[b.indexOf(minLv)] = 0
             board = b
-            note("搭子用如意漏勺捞走了一块！")
-            Sound.play(Sound.Cue.POP, force = soundOn)
         }
-        if (leftMs <= 0) leftMs = 15_000
-        eraseItem = null
-        burstLevel = 0
-        mergeFx = emptyList()
-        chainPop = 0
-        phase = GamePhase.PLAY
-        Sound.startAmbient(force = soundOn)
+        resumeAfterRescue(null)
+        note("打乱全场素材！")
+        Sound.play(Sound.Cue.ITEM, force = soundOn)
     }
 
-    LaunchedEffect(assist.state, phase) {
-        if (phase != GamePhase.OVER || assistUsed || assist.state != "ok") return@LaunchedEffect
+    /** 搭子答应送来的如意漏勺：本局马上捞走一块食材（优先最低级），时间不够再补 15 秒；不能留到下一局 */
+    fun useAssistGift() {
+        if (phase != GamePhase.OVER || assistUsed) return
         assistUsed = true
-        assist.gift()   // 搭子送一件道具进背包，由玩家自己主动使用（不再自动复活）
+        if (assist.state == "ok") assist.consume()
+        val b = board.copyOf()
+        val minLv = b.filter { it > 0 }.minOrNull()
+        if (minLv != null) b[b.indexOf(minLv)] = 0
+        board = b
+        if (leftMs <= 0) leftMs = 15_000
+        Sound.play(Sound.Cue.ITEM, force = soundOn)
+        resumeAfterRescue(null)
+        note("搭子的如意漏勺捞走了一块！")
+    }
+
+    fun declineAssistGift() {
+        assistUsed = true
+        if (assist.state == "ok") assist.consume()
     }
 
     LaunchedEffect(phase, runId) {
@@ -593,12 +646,12 @@ fun MergePotScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-        // 系统返回键也走 exit()：中途退出同样按当前分数结算进榜
-        BackHandler { exit() }
+        // 系统返回键 / 顶栏返回：游戏中先确认再退出，防止误触把一局丢了
+        BackHandler { requestExit() }
         GameScaffold(
             game = game,
             best = best,
-            onBack = { exit() },
+            onBack = { requestExit() },
             level = 0,
             soundOn = soundOn,
             onToggleSound = onToggleSound,
@@ -621,7 +674,7 @@ fun MergePotScreen(
                     fontSize = 32
                 )
             },
-            fail = phase == GamePhase.OVER,
+            fail = phase == GamePhase.OVER && !canSelfRescue() && (assistUsed || assist.state != "ok"),
             overlay = when {
                 showChain -> {
                     { MergeChainSheet(game = game, currentTop = topLevel(board), onClose = { showChain = false }) }
@@ -643,8 +696,30 @@ fun MergePotScreen(
                             hints = hints,
                             bonusPct = runBonusPct,
                             bonus = finalOf(score) - score,
-                            assist = if (assistUsed) null else assist,
+                            rescueOptions = if (canSelfRescue()) {
+                                buildList {
+                                    if ((itemCounts["mg_sweep"] ?: 0) > 0) add(
+                                        RescueOption("用「清盘小铲」×${itemCounts["mg_sweep"]} 铲走一块") { usePickRescue("mg_sweep") }
+                                    )
+                                    if ((itemCounts["mg_ruyi"] ?: 0) > 0) add(
+                                        RescueOption("用「如意漏勺」×${itemCounts["mg_ruyi"]} 捞走一块") { usePickRescue("mg_ruyi") }
+                                    )
+                                    if ((itemCounts["mg_shuffle"] ?: 0) > 0) add(
+                                        RescueOption("用「打乱全场素材」×${itemCounts["mg_shuffle"]} 重摆盘面") { useShuffleRescue() }
+                                    )
+                                }
+                            } else emptyList(),
+                            assistOffer = if (!assistUsed && assist.state == "ok") {
+                                AssistOffer(
+                                    itemName = "如意漏勺",
+                                    effect = "捞走一块食材，时间不够再补 15 秒",
+                                    onUse = { useAssistGift() },
+                                    onDecline = { declineAssistGift() }
+                                )
+                            } else null,
+                            assist = if (assistUsed || assist.state == "ok") null else assist,
                             onRetry = {
+                                settle()
                                 Sound.play(Sound.Cue.NEXT, force = soundOn)
                                 startRun()
                             },
@@ -767,6 +842,11 @@ fun MergePotScreen(
         if (phase == GamePhase.PLAY && leftMs <= 8000) {
             UrgentFlash(active = true, modifier = Modifier.fillMaxSize())
         }
+        ExitConfirmDialog(
+            visible = confirmExit,
+            onKeep = { confirmExit = false },
+            onLeave = { confirmExit = false; exit() }
+        )
     }
 }
 

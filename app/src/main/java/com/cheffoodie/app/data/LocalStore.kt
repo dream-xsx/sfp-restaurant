@@ -19,7 +19,7 @@ class LocalStore(private val ctx: Context) {
     private val prefs = ctx.getSharedPreferences("chef_foodie", Context.MODE_PRIVATE)
 
     /**
-     * 小游戏计分机制版本：V2.1.1 起按新规则换算分数/道具收入，旧榜上的历史成绩已不可比。
+     * 小游戏计分机制版本：V2.7 起改了拍蒜分值/进度换算与排行榜（同玩家可多条记录），旧榜成绩不再可比。
      * 升级后第一件事就是把本机的最高分/关卡/上一局纪录清空一次（服务端那份由 server.js 同时迁移清空）。
      */
     private fun migrateArcadeRule() {
@@ -511,7 +511,7 @@ class LocalStore(private val ctx: Context) {
 
     companion object {
         /** 分数机制改版号：变了就清一次小游戏榜单与个人纪录 */
-        private const val ARCADE_RULE_VERSION = 2
+        private const val ARCADE_RULE_VERSION = 3
         /** 不是编译期常量（来自 BuildConfig），所以用 val 而不是 const val */
         val DEFAULT_SERVER: String get() = CloudClient.DEFAULT_SERVER
     }

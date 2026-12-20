@@ -101,10 +101,10 @@ function flush() {
 }
 
 // ---------- 一次性迁移：分数机制改版后清空旧小游戏排行榜 ----------
-// V2.1.1 调整了各小游戏的进度分数换算与道具收入规则，旧榜上的成绩按旧算法打出，已不可比。
+// V2.7 调整了拍蒜分值 / 进度分数换算，并修复排行榜「同玩家只有一条记录」的旧逻辑（改为每局一条、取前五），旧榜不可比。
 // 版本记在 db.arcadeRule 里：老数据没有这个字段（视为 0），启动时把所有厨房的 k.arcade 清空一次并立刻落盘；
 // 之后再重启版本号相同就不会再清。旧数据先拍一份快照，万一要查旧榜还能从 backups/ 里翻。
-const ARCADE_RULE = 2;
+const ARCADE_RULE = 3;
 function migrateArcadeRule() {
   if (Number(db.arcadeRule || 0) >= ARCADE_RULE) return false;
   let wiped = 0;

@@ -79,8 +79,10 @@ const val DAILY_NODES = 4
 val NODE_PCT = listOf(10, 30, 50, 100)
 val NODE_NAMES = listOf("水电", "温饱", "盈利", "大赚特赚")
 
-/** 单局最多计入 20 点（2%）：手气再好也顶不掉别人很多局 */
-const val RUN_REVENUE_CAP = 20
+/** 其他三款游戏单局最多计入 80 点；记菜单按 13:1 折算、单局封顶 150 点（2000 分左右到顶） */
+const val RUN_REVENUE_CAP = 80
+const val MEMORY_REVENUE_CAP = 150
+const val MEMORY_REVENUE_DIV = 13
 
 /**
  * 一局得分换算成「今日进度」：四个游戏统一到「一局约 12~20 点、发挥再好也封顶 20」的量级，
@@ -90,13 +92,13 @@ const val RUN_REVENUE_CAP = 20
 fun arcadeRevenue(gameId: String, score: Int): Int {
     if (score <= 0) return 0
     val raw = when (gameId) {
-        "catch" -> (score + 90) / 70       // 一局 800~2100 分 ≈ 12~30
-        "merge" -> (score + 12) / 16       // 一局 250~600 分 ≈ 16~30
-        "mole" -> (score + 34) / 34        // 一局 500~1000 分 ≈ 16~30
-        "memory" -> (score + 42) / 42      // 记菜单难度高，换算略宽；一局 500~1300 分 ≈ 13~30
+        "catch" -> (score + 90) / 70       // 单局封顶 80
+        "merge" -> (score + 12) / 16       // 单局封顶 80
+        "mole" -> (score + 34) / 34        // 单局封顶 80
+        "memory" -> score / MEMORY_REVENUE_DIV  // 记菜单 13:1，约 2000 分得 150 分进度（封顶 150）
         else -> score / 15
     }.coerceAtLeast(1)
-    return raw.coerceAtMost(RUN_REVENUE_CAP)
+    return raw.coerceAtMost(if (gameId == "memory") MEMORY_REVENUE_CAP else RUN_REVENUE_CAP)
 }
 
 fun nodesForRevenue(rev: Int): Int =
@@ -144,19 +146,19 @@ val ARCADE_ITEMS: List<ArcadeItem> = listOf(
     ArcadeItem("ga_lucky", "mole", "金蒜种子", "开局前用：本局必出一次「蒜你狠」金蒜", "it_ga_lucky", ItemTiming.PRE, 3),
     ArcadeItem("ga_sweep", "mole", "桃木拍", "局中用：拍扁场上所有辣椒，不扣分不断连击", "it_ga_sweep", ItemTiming.IN, 1),
     ArcadeItem("ga_tea", "mole", "冰镇酸梅汤", "局中用：暂停倒计时 4 秒", "it_ga_tea", ItemTiming.IN, 2),
-    ArcadeItem("ga_incense", "mole", "长香", "开局前用：本局时间到了自动再续 5 秒，只救一次", "it_ga_incense", ItemTiming.PRE, 3),
+    ArcadeItem("ga_incense", "mole", "长香", "开局前备好，或终局提示时直接用：时间到了再续 5 秒接着拍，只救一次", "it_ga_incense", ItemTiming.PRE, 3),
     // —— 记菜单 ——
     ArcadeItem("mm_glasses", "memory", "老花镜", "开局前用：每关开局先亮一遍牌面 1.5 秒", "it_mm_glasses", ItemTiming.PRE, 2),
     ArcadeItem("mm_tea", "memory", "温茶", "开局前用：本局每关客人耐心多 8 秒", "it_mm_tea", ItemTiming.PRE, 2),
     ArcadeItem("mm_note", "memory", "小抄", "局中用：自动翻对一组，白送一对", "it_mm_note", ItemTiming.IN, 2),
     ArcadeItem("mm_hush", "memory", "沙漏", "局中用：暂停客人耐心倒计时 5 秒", "it_mm_hush", ItemTiming.IN, 1),
-    ArcadeItem("mm_refill", "memory", "续壶茶", "开局前用：客人耐心用光时自动再等 5 秒，只救一次", "it_mm_refill", ItemTiming.PRE, 3),
+    ArcadeItem("mm_refill", "memory", "续壶茶", "开局前备好，或终局提示时直接用：客人耐心用光时再等 5 秒，只救一次", "it_mm_refill", ItemTiming.PRE, 3),
     // —— 哐哐吃 ——
     ArcadeItem("ct_soup", "catch", "开胃汤", "开局前用：本局所有掉落慢 15%", "it_ct_soup", ItemTiming.PRE, 2),
     ArcadeItem("ct_heart", "catch", "加命煎蛋", "开局前用：本局初始多 1 条命（上限 5）", "it_ct_heart", ItemTiming.PRE, 3),
     ArcadeItem("ct_bowl", "catch", "超级大碗", "局中用：立刻变大 8 秒", "it_ct_bowl", ItemTiming.IN, 1),
     ArcadeItem("ct_magnet", "catch", "吸菜勺", "局中用：3 秒内自动接住所有掉落", "it_ct_magnet", ItemTiming.IN, 2),
-    ArcadeItem("ct_revive", "catch", "回魂汤", "开局前用：命用光时自动复活并加 1 条命，只救一次", "it_ct_revive", ItemTiming.PRE, 3),
+    ArcadeItem("ct_revive", "catch", "回魂汤", "开局前备好，或终局提示时直接用：命用光时复活并加 1 条命，只救一次", "it_ct_revive", ItemTiming.PRE, 3),
     // —— 通用：分数加成（四个游戏开局前都能备；同一局只能备一个） ——
     ArcadeItem("sc_10", ARCADE_ALL_GAMES, "小加料", "开局前用：本局最终得分 +10%（结算时加上）", "it_sc_10", ItemTiming.PRE, 1),
     ArcadeItem("sc_20", ARCADE_ALL_GAMES, "大加料", "开局前用：本局最终得分 +20%（结算时加上）", "it_sc_20", ItemTiming.PRE, 2),

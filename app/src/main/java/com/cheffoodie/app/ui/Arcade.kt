@@ -355,8 +355,7 @@ fun ArcadeGameScreen(vm: AppViewModel, gameId: String) {
     val assist = AssistBridge(
         state = vm.myAssist,
         ask = { lv -> vm.askAssist(game.id, lv) },
-        consume = { vm.consumeAssist() },
-        gift = { vm.claimAssistGift(game.id) }
+        consume = { vm.consumeAssist() }
     )
 
     when (game.id) {

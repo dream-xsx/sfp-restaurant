@@ -238,6 +238,8 @@ fun CatchOrderScreen(
     var hints by remember { mutableStateOf(listOf<String>()) }
     var endTitle by remember { mutableStateOf(bossRunTitle()) }
     var fullness by remember { mutableStateOf("") }
+    // 中途点返回：先弹确认，防误触
+    var confirmExit by remember { mutableStateOf(false) }
     // 黄焖土豆闪耀、暴走边框 / 星星光环
     val potatoShine by rememberInfiniteTransition(label = "pt").animateFloat(
         initialValue = 0f, targetValue = 1f,
@@ -310,7 +312,7 @@ fun CatchOrderScreen(
         starStreak = 0; maxStarStreak = 0; rageMs = 0; rageArt = ""; rageCount = 0
         darkFx = null; showLifeLost = false; showLifeGain = false; spark = null; sayText = ""
         Sound.stopLoop()
-        if (assist.state == "ok") assist.consume()
+        if (assist.state == "ok" || assist.state == "wait") assist.consume()
         runId += 1
         fireToken += 1
         play(Sound.Cue.IGNITE)
@@ -332,8 +334,8 @@ fun CatchOrderScreen(
         Sound.stopAmbient()
         play(Sound.Cue.COVER)
         val total = finalOf(score)
-        isNew = onRunOver(total, elapsedMs / 1000)
-        submitted = true
+        // 先不提交：本局可能还会用回魂汤 / 搭子道具复活；真正收摊 / 下一局 / 退出时再由 settle() 提交一次
+        isNew = total > best
         comment = randomBossComment()
         endTitle = if (cleared) "通关！三万分会吃娃娃诞生" else bossRunTitle()
         fullness = when {
@@ -356,16 +358,31 @@ fun CatchOrderScreen(
         hints = list
     }
 
+    /** 真正收摊：按最终得分（含加成）结算进榜一次；没用上的搭子请求顺带清掉 */
+    fun settle() {
+        if (submitted) return
+        submitted = true
+        if (score > 0) onRunOver(finalOf(score), elapsedMs / 1000)
+        if (assist.state == "wait" || assist.state == "ok") {
+            assistUsed = true
+            assist.consume()
+        }
+    }
+
     /** 中途退出：按当前分数（含加成）结算进榜，已经结算过就不重复 */
     fun exit() {
         Sound.stopLoop()
         Sound.stopAmbient()
-        if (!submitted && score > 0) onRunOver(finalOf(score), elapsedMs / 1000)
-        submitted = true
+        settle()
         onBack()
     }
 
-    /** 搭子拉一把 / 复活：加 1 条命接着吃（与高级道具「回魂汤」同效果） */
+    /** 游戏中途点返回 / 系统返回：先确认再退出 */
+    fun requestExit() {
+        if (phase == GamePhase.PLAY) confirmExit = true else exit()
+    }
+
+    /** 回魂汤：复活并加 1 条命接着吃（背包道具 / 搭子送的都是这个效果） */
     fun revive() {
         lives = 1
         items = emptyList()
@@ -375,9 +392,35 @@ fun CatchOrderScreen(
         darkFx = null
         magnetMs = 0
         showLifeLost = false
+        lifeGainToken += 1
         say("回魂汤！又活过来啦")
+        Sound.play(Sound.Cue.ITEM, force = soundOn)
         phase = GamePhase.PLAY
         runId += 1
+    }
+
+    fun canSelfRescue(): Boolean = reviveLeft > 0 || (itemCounts["ct_revive"] ?: 0) > 0
+
+    fun useOwnRescue() {
+        if (phase != GamePhase.OVER || clearedRun) return
+        if (reviveLeft > 0) reviveLeft -= 1
+        else if (!onConsumeItem("ct_revive")) return
+        assistUsed = true
+        if (assist.state == "wait" || assist.state == "ok") assist.consume()
+        revive()
+    }
+
+    /** 搭子答应送来的回魂汤：只能这局马上用，不能留到下一局 */
+    fun useAssistGift() {
+        if (phase != GamePhase.OVER || assistUsed) return
+        assistUsed = true
+        if (assist.state == "ok") assist.consume()
+        revive()
+    }
+
+    fun declineAssistGift() {
+        assistUsed = true
+        if (assist.state == "ok") assist.consume()
     }
 
     LaunchedEffect(rageMs > 0) {
@@ -436,12 +479,6 @@ fun CatchOrderScreen(
                 kotlinx.coroutines.delay(1000)
             }
         }
-    }
-
-    LaunchedEffect(assist.state, phase) {
-        if (phase != GamePhase.OVER || assistUsed || assist.state != "ok") return@LaunchedEffect
-        assistUsed = true
-        assist.gift()   // 搭子送一件道具进背包，由玩家自己主动使用（不再自动复活）
     }
 
     LaunchedEffect(runId) {
@@ -630,22 +667,8 @@ fun CatchOrderScreen(
                     }
                 }
                 if (lives <= 0) {
-                    if (reviveLeft > 0) {
-                        reviveLeft -= 1
-                        lives = 1
-                        items = emptyList()
-                        rageMs = 0
-                        rageArt = ""
-                        starStreak = 0
-                        darkFx = null
-                        magnetMs = 0
-                        showLifeLost = false
-                        lifeGainToken += 1
-                        say("回魂汤！又活过来啦")
-                        play(Sound.Cue.ITEM)
-                    } else {
-                        finish()
-                    }
+                    // 不再自动复活：先进入终局暂停，由玩家在结算卡上选用回魂汤 / 搭子道具或直接收摊
+                    finish()
                 }
                 // 通关：本局最终得分到 3 万分（无尽模式下不触发，一直吃到命尽）
                 if (phase == GamePhase.PLAY && !endless && finalOf(score) >= CATCH_CLEAR_SCORE) {
@@ -663,12 +686,12 @@ fun CatchOrderScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-        // 系统返回键也走 exit()：中途退出同样按当前分数结算进榜
-        BackHandler { exit() }
+        // 系统返回键 / 顶栏返回：游戏中先确认再退出，防止误触把一局丢了
+        BackHandler { requestExit() }
         GameScaffold(
             game = game,
             best = best,
-            onBack = { exit() },
+            onBack = { requestExit() },
             // 上方 UI 栏缩成半透明小条，直接叠在菜品下落区顶部，把高度全让给掉落区
             hudOverlay = true,
             soundOn = soundOn,
@@ -692,8 +715,8 @@ fun CatchOrderScreen(
                     }
                 }
             },
-            // 通关收尾不走灰色「翻车」回味层，直接弹通关结算
-            fail = phase == GamePhase.OVER && !clearedRun,
+            // 通关收尾不走灰色「翻车」回味层，直接弹通关结算；有救场道具 / 搭子道具时也直接弹提示
+            fail = phase == GamePhase.OVER && !clearedRun && !canSelfRescue() && (assistUsed || assist.state != "ok"),
             overlay = when (phase) {
                 GamePhase.OVER -> {
                     {
@@ -717,13 +740,31 @@ fun CatchOrderScreen(
                             bonus = finalOf(score) - score,
                             retryLabel = "再喂一轮",
                             extraLabel = "换个零食（${snackFlavor((distVariant + 1) % 3)}）",
+                            rescueOptions = if (!clearedRun && canSelfRescue()) {
+                                listOf(
+                                    RescueOption(
+                                        if (reviveLeft > 0) "用「回魂汤」（本局已备）复活 + 1 条命"
+                                        else "用「回魂汤」×${itemCounts["ct_revive"] ?: 0} 复活 + 1 条命"
+                                    ) { useOwnRescue() }
+                                )
+                            } else emptyList(),
+                            assistOffer = if (!clearedRun && !assistUsed && assist.state == "ok") {
+                                AssistOffer(
+                                    itemName = "回魂汤",
+                                    effect = "复活并加 1 条命接着吃",
+                                    onUse = { useAssistGift() },
+                                    onDecline = { declineAssistGift() }
+                                )
+                            } else null,
+                            assist = if (assistUsed || assist.state == "ok" || clearedRun) null else assist,
                             onExtra = {
                                 // 重新随机开局道具分布（下一轮换一套掉落口味）
+                                settle()
                                 Sound.play(Sound.Cue.NEXT, force = soundOn)
                                 startRun(reshuffle = true)
                             },
-                            assist = if (assistUsed) null else assist,
                             onRetry = {
+                                settle()
                                 Sound.play(Sound.Cue.NEXT, force = soundOn)
                                 startRun()
                             },
@@ -1154,6 +1195,11 @@ fun CatchOrderScreen(
         if (phase == GamePhase.PLAY && lives <= 1) {
             UrgentFlash(active = true, modifier = Modifier.fillMaxSize())
         }
+        ExitConfirmDialog(
+            visible = confirmExit,
+            onKeep = { confirmExit = false },
+            onLeave = { confirmExit = false; exit() }
+        )
         // 暴走：整个屏幕边框闪耀
         if (rageMs > 0 && phase == GamePhase.PLAY) {
             Box(

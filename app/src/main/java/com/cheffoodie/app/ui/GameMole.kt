@@ -88,11 +88,11 @@ private const val MOLE_MIN_STAY_MS = 700L
 const val MOLE_POINT_CAP = 500
 
 /**
- * 过关分值成长倍率：每过一关单颗蒜分值 +12%（复利），第 1 关为 1.0 倍。
- * 过关目标分与干辣椒扣分、疯狂加时加分都乘同一个倍率，保持每关需要的拍蒜个数大致不变。
+ * 过关分值成长倍率：每过一关单颗蒜分值 +18%（复利），第 1 关为 1.0 倍。
+ * 关卡越高分数涨得越明显，单颗封顶 500 分。
  */
 private fun molePointMul(level: Int): Float =
-    Math.pow(1.12, (level - 1).coerceAtLeast(0).toDouble()).toFloat()
+    Math.pow(1.18, (level - 1).coerceAtLeast(0).toDouble()).toFloat()
 
 /** 每关基础（第 1 关）分值：白蒜 10 / 紫皮蒜 20 / 独头蒜 30 / 蒜你狠 50 */
 private fun garlicBase(kind: Int): Int = when (kind) {
@@ -114,13 +114,61 @@ private fun pepperPenalty(level: Int): Int =
 private fun overtimeBonus(level: Int): Int =
     (5 * molePointMul(level)).toInt().coerceAtLeast(5)
 
-/** 每关基础时长与过关分（出怪难度第 10 关后封顶；过关分随单颗蒜分值同步成长，取整到 10 分） */
+/** 连击加分：连得越多每颗多给分（封顶 +20×倍率/4，随关卡成长） */
+private fun moleComboBonus(combo: Int, level: Int): Int =
+    ((combo - 1).coerceIn(0, 20) * molePointMul(level) / 4f).toInt()
+
+/** 各目标出现概率（与 rollKind 同一套参数；给过关目标估算用） */
+private data class MoleRates(
+    val white: Float, val purple: Float, val solo: Float, val king: Float,
+    val pepper: Float, val clock: Float, val peek: Float
+)
+
+private fun moleRates(level: Int, tier: Int): MoleRates {
+    val pepperRate = (0.09f + tier * 0.01f).coerceAtMost(0.15f)
+    val highMul = when {
+        level <= 2 -> 0f
+        level == 3 -> 0.30f
+        level == 4 -> 0.55f
+        level == 5 -> 0.80f
+        else -> 1f
+    }
+    val purpleRate = (0.13f + tier * 0.02f).coerceAtMost(0.30f) * highMul
+    val soloRate = if (level <= 2) 0f else (0.06f + tier * 0.008f).coerceAtMost(0.14f) * highMul
+    val peekRate = if (tier >= 1) (0.03f + (tier - 1) * 0.04f).coerceAtMost(0.16f) else 0f
+    val kingRate = if (level >= 7) (0.03f + (level - 7) * 0.012f).coerceAtMost(0.11f) else 0f
+    val clockRate = 0.035f
+    val white = (1f - pepperRate - purpleRate - soloRate - kingRate - clockRate - peekRate).coerceAtLeast(0f)
+    return MoleRates(white, purpleRate, soloRate, kingRate, pepperRate, clockRate, peekRate)
+}
+
+/**
+ * 过关目标分：按「正常手速拍满约 30 秒能拿到的期望分」反推（出怪越快、单颗分越高，目标同步抬高），
+ * 保证每关都要拍 30 秒左右，不会几秒就过一关。
+ */
+private fun moleGoal(level: Int): Int {
+    val t = tuneOf(level)
+    val (speed, density) = molePace(level)
+    val gapMs = 540f / (speed * density)
+    // 30 秒内冒头数（第 3 档起 22% 概率一次冒两颗，同样计入）
+    var spawns = 30_000.0 / gapMs
+    if (t.tier >= 3) spawns *= 1.22
+    val mul = molePointMul(level)
+    fun pts(base: Int) = (base * mul).toInt().coerceIn(1, MOLE_POINT_CAP).toDouble()
+    val r = moleRates(level, t.tier)
+    val ev = r.white * pts(10) + r.purple * pts(20) + r.solo * pts(30) + r.king * pts(50)
+    // 0.65：按「正常手速能拍到六成半」估，目标大约要拍满 30 秒才够得着；取整到 10 分
+    return (Math.round(ev * spawns * 0.65 / 10.0) * 10).coerceAtLeast(100).toInt()
+}
+
+/**
+ * 每关基础时长与过关分（出怪难度第 10 关后封顶；过关分按约 30 秒的期望收益算）。
+ * 限时必须比「拍满 30 秒」宽裕：45 秒 × margin，最少 40 秒，留出失误与被辣椒扣分的余量。
+ */
 private fun moleConfig(level: Int): Pair<Int, Int> {
     val t = tuneOf(level.coerceIn(1, MOLE_MAX_LV))
-    val ms = (38_000 * t.margin).toInt().coerceAtLeast(26_000)
-    val baseGoal = 100 + t.tier * 60
-    val scaled = (Math.round(baseGoal * molePointMul(level) / 10f) * 10).coerceAtLeast(100)
-    return ms to scaled
+    val ms = (45_000 * t.margin).toInt().coerceAtLeast(40_000)
+    return ms to moleGoal(level)
 }
 
 /**
@@ -179,7 +227,8 @@ fun TapGarlicScreen(
     var kingHit by remember { mutableIntStateOf(0) }
     var clockHit by remember { mutableIntStateOf(0) }
     var pepperHit by remember { mutableIntStateOf(0) }
-    var leftMs by remember { mutableIntStateOf(30_000) }
+    // 初始值给开局页预览用：与第 1 关真实限时一致（V2.7 起第 1 关 45 秒），开打后由 startLevel 重新赋值
+    var leftMs by remember { mutableIntStateOf(moleConfig(1).first) }
     var holes by remember { mutableStateOf(List(9) { Hole(0, 0) }) }
     var stampAt by remember { mutableStateOf(List(9) { 0 }) }
     var stampText by remember { mutableStateOf(List(9) { "" }) }
@@ -222,6 +271,8 @@ fun TapGarlicScreen(
     var comment by remember { mutableStateOf("") }
     var hints by remember { mutableStateOf(listOf<String>()) }
     var endTitle by remember { mutableStateOf(bossRunTitle()) }
+    // 中途点返回：先弹确认，防误触
+    var confirmExit by remember { mutableStateOf(false) }
 
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -334,7 +385,7 @@ fun TapGarlicScreen(
         kingCount = 0; kingMax = 1
         clockCount = 0; clockMax = randomClockCount()
         dollTalk("开拍！")
-        if (assist.state == "ok") assist.consume()
+        if (assist.state == "ok" || assist.state == "wait") assist.consume()
         runId += 1
         fireToken += 1
         Sound.play(Sound.Cue.IGNITE, force = soundOn)
@@ -371,8 +422,8 @@ fun TapGarlicScreen(
         if (cleared) onCleared()
         Sound.play(Sound.Cue.COVER, force = soundOn)
         val total = finalOf(score)
-        isNew = onRunOver(total, level)
-        submitted = true
+        // 先不提交：本局可能还会用救场道具续上；真正收摊 / 下一局 / 退出时再由 settle() 提交一次
+        isNew = total > best
         comment = randomBossComment()
         endTitle = if (cleared) "通关！一万分蒜王就是你" else bossRunTitle()
         val goal = moleConfig(level).second
@@ -387,14 +438,29 @@ fun TapGarlicScreen(
         hints = list
     }
 
+    /** 真正收摊：按最终得分（含加成）结算进榜一次；没用上的搭子请求顺带清掉 */
+    fun settle() {
+        if (submitted) return
+        submitted = true
+        if (score > 0) onRunOver(finalOf(score), level)
+        if (assist.state == "wait" || assist.state == "ok") {
+            assistUsed = true
+            assist.consume()
+        }
+    }
+
     /** 中途退出：按当前分数（含加成）结算进榜 */
     fun exit() {
-        if (!submitted && score > 0) onRunOver(finalOf(score), level)
-        submitted = true
+        settle()
         onBack()
     }
 
-    /** 搭子点头了：时间补到 5 秒接着拍（与高级道具「长香」同效果），洞里清空不算漏 */
+    /** 游戏中途点返回 / 系统返回：先确认再退出 */
+    fun requestExit() {
+        if (phase == GamePhase.PLAY || phase == GamePhase.CLEAR) confirmExit = true else exit()
+    }
+
+    /** 续 5 秒接着拍：背包里的长香（本局已备或现用一支）与搭子送的长香都走这里 */
     fun revive() {
         leftMs = 5_000
         holes = List(9) { Hole(0, 0) }
@@ -402,14 +468,35 @@ fun TapGarlicScreen(
         stampText = List(9) { "" }
         hitKind = List(9) { 0 }
         hitAt = List(9) { 0 }
-        dollTalk("搭子来救场！")
+        dollTalk("长香续上了！")
+        Sound.play(Sound.Cue.ITEM, force = soundOn)
         phase = GamePhase.PLAY
     }
 
-    LaunchedEffect(assist.state, phase) {
-        if (phase != GamePhase.OVER || assistUsed || assist.state != "ok") return@LaunchedEffect
+    /** 本局还能自己救：已备长香，或背包里还有长香 */
+    fun canSelfRescue(): Boolean = rescueLeft > 0 || (itemCounts["ga_incense"] ?: 0) > 0
+
+    fun useOwnRescue() {
+        if (phase != GamePhase.OVER || clearedRun) return
+        if (rescueLeft > 0) rescueLeft -= 1
+        else if (!onConsumeItem("ga_incense")) return
+        // 用道具救场就放弃这次搭子助力（每局只救一次）
         assistUsed = true
-        assist.gift()   // 搭子送一件道具进背包，由玩家自己主动使用（不再自动复活）
+        if (assist.state == "wait" || assist.state == "ok") assist.consume()
+        revive()
+    }
+
+    /** 搭子答应送来的长香：只能这局马上用，不能留到下一局 */
+    fun useAssistGift() {
+        if (phase != GamePhase.OVER || assistUsed) return
+        assistUsed = true
+        if (assist.state == "ok") assist.consume()
+        revive()
+    }
+
+    fun declineAssistGift() {
+        assistUsed = true
+        if (assist.state == "ok") assist.consume()
     }
 
     DisposableEffect(Unit) {
@@ -444,15 +531,9 @@ fun TapGarlicScreen(
                     passLevel()
                     break
                 }
-                if (rescueLeft > 0) {
-                    rescueLeft -= 1
-                    leftMs = 5_000
-                    dollTalk("长香续上了！")
-                    Sound.play(Sound.Cue.ITEM, force = soundOn)
-                } else {
-                    finish()
-                    break
-                }
+                // 不再自动续：先进入终局暂停，由玩家在结算卡上选用长香 / 搭子道具或直接收摊
+                finish()
+                break
             }
         }
     }
@@ -534,8 +615,8 @@ fun TapGarlicScreen(
             H_GARLIC, H_PURPLE, H_SOLO, H_KING -> {
                 combo += 1
                 var add = garlicPoints(h.kind, level)
-                // 连击加分：连得越多每颗多给分，但上限只加 20 分
-                add += (combo - 1).coerceIn(0, 20)
+                // 连击加分：连得越多每颗多给分（随关卡成长，封顶见 moleComboBonus）
+                add += moleComboBonus(combo, level)
                 if (overtime) {
                     add += overtimeBonus(level)
                     val room = 3000 - bonusAddedMs
@@ -648,12 +729,12 @@ fun TapGarlicScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-        // 系统返回键也走 exit()：中途退出同样按当前分数结算进榜
-        BackHandler { exit() }
+        // 系统返回键 / 顶栏返回：游戏中先确认再退出，防止误触把一局丢了
+        BackHandler { requestExit() }
         GameScaffold(
             game = game,
             best = best,
-            onBack = { exit() },
+            onBack = { requestExit() },
             level = if (phase == GamePhase.INTRO) 1 else level,
             soundOn = soundOn,
             onToggleSound = onToggleSound,
@@ -671,8 +752,8 @@ fun TapGarlicScreen(
                     fontSize = 30
                 )
             },
-            // 通关收尾不走灰色「翻车」回味层，直接弹通关结算
-            fail = phase == GamePhase.OVER && !clearedRun,
+            // 通关收尾不走灰色「翻车」回味层，直接弹通关结算；有救场道具 / 搭子道具时也直接弹提示
+            fail = phase == GamePhase.OVER && !clearedRun && !canSelfRescue() && (assistUsed || assist.state != "ok"),
             overlay = when (phase) {
                 GamePhase.CLEAR -> {
                     {
@@ -703,8 +784,25 @@ fun TapGarlicScreen(
                             hints = hints,
                             bonusPct = runBonusPct,
                             bonus = finalOf(score) - score,
-                            assist = if (assistUsed) null else assist,
+                            rescueOptions = if (!clearedRun && canSelfRescue()) {
+                                listOf(
+                                    RescueOption(
+                                        if (rescueLeft > 0) "用「长香」（本局已备）续 5 秒接着拍"
+                                        else "用「长香」×${itemCounts["ga_incense"] ?: 0} 续 5 秒接着拍"
+                                    ) { useOwnRescue() }
+                                )
+                            } else emptyList(),
+                            assistOffer = if (!clearedRun && !assistUsed && assist.state == "ok") {
+                                AssistOffer(
+                                    itemName = "长香",
+                                    effect = "再续 5 秒接着拍",
+                                    onUse = { useAssistGift() },
+                                    onDecline = { declineAssistGift() }
+                                )
+                            } else null,
+                            assist = if (assistUsed || assist.state == "ok" || clearedRun) null else assist,
                             onRetry = {
+                                settle()
                                 Sound.play(Sound.Cue.NEXT, force = soundOn)
                                 startRun()
                             },
@@ -809,6 +907,11 @@ fun TapGarlicScreen(
                 )
             }
         }
+        ExitConfirmDialog(
+            visible = confirmExit,
+            onKeep = { confirmExit = false },
+            onLeave = { confirmExit = false; exit() }
+        )
     }
 }
 
