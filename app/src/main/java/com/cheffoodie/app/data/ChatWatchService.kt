@@ -43,8 +43,15 @@ class ChatWatchService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        alive = true
         ChatNotifier.ensureChannels(this)
-        startAsForeground()
+        val started = runCatching { startAsForeground() }.isSuccess
+        if (!started) {
+            // 个别 ROM 拒绝前台服务启动：不崩溃，关掉存活标记让看门狗稍后重试
+            alive = false
+            stopSelf()
+            return
+        }
         holdWakeLock()
         job = scope.launch { loop() }
     }
@@ -80,6 +87,7 @@ class ChatWatchService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        alive = false
         job?.cancel()
         scope.cancel()
         releaseWakeLock()
@@ -167,16 +175,23 @@ class ChatWatchService : Service() {
         private const val WAIT_SEC = 20
         private const val FRESH_WINDOW_MS = 30 * 60 * 1000L
 
+        /** 守候服务当前是否在本进程里活着（看门狗和无障碍保活据此判断要不要重拉） */
+        @Volatile
+        private var alive = false
+        fun isAlive(): Boolean = alive
+
         fun start(ctx: Context) {
             runCatching {
                 androidx.core.content.ContextCompat.startForegroundService(
                     ctx, Intent(ctx, ChatWatchService::class.java)
                 )
             }
+            KeepAliveJob.schedule(ctx)
         }
 
         fun stop(ctx: Context) {
             runCatching { ctx.stopService(Intent(ctx, ChatWatchService::class.java)) }
+            KeepAliveJob.cancel(ctx)
         }
     }
 }

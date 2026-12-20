@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">sfp餐馆</string>
+    <string name="accessibility_keepalive_label">sfp餐馆 · 后台保活</string>
+    <string name="accessibility_keepalive_desc">用于防止系统清理后台：消息通知开着时，被系统回收进程或切换窗口后，重新拉起消息守候，让新消息及时提醒。只监听窗口状态变化，不读取屏幕内容，不收集任何信息。</string>
 </resources>

@@ -40,7 +40,29 @@
         <service
             android:name=".data.ChatWatchService"
             android:exported="false"
+            android:stopWithTask="false"
             android:foregroundServiceType="dataSync|remoteMessaging" />
+
+        <!-- 看门狗：每 15 分钟检查守候服务是否还活着，被清后台后把它拉回来（不联网、不读数据） -->
+        <service
+            android:name=".data.KeepAliveJobService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- 无障碍保活：系统回收进程后会重新绑定本服务，借此把消息守候拉回来。
+             只有用户在系统设置里手动开启才生效；不读取屏幕内容（见 res/xml/accessibility_keepalive.xml） -->
+        <service
+            android:name=".data.KeepAliveAccessibilityService"
+            android:exported="true"
+            android:label="@string/accessibility_keepalive_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_keepalive" />
+        </service>
 
         <!-- 重启 / 更新后自动恢复后台守候（只在用户开着消息通知时有动作） -->
         <receiver

@@ -12,6 +12,10 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import com.cheffoodie.app.MainActivity
 import com.cheffoodie.app.R
 
@@ -28,6 +32,10 @@ object ChatNotifier {
     const val CHANNEL_WATCH = "sfp_chat_watch"
     const val ID_CHAT = 4101
     const val ID_WATCH = 4102
+
+    /** 会话型通知用的长效动态快捷方式：系统据此把本 App 当「即时通讯应用」对待 */
+    private const val SHORTCUT_CHAT = "kitchen_chat"
+    private const val CATEGORY_CONVERSATION = "android.shortcut.conversation"
 
     /** 应用是否在前台：前台时由界面自己显示红点，不必再弹通知 */
     @Volatile
@@ -145,23 +153,61 @@ object ChatNotifier {
         )
     }
 
+    /**
+     * 通讯软件标识（一）：注册一个「会话」类型的长期动态快捷方式，并把对方挂成会话参与者。
+     * 通知再引用这个快捷方式（setShortcutId）后，Android 11+ 会把它当成「对话通知」：
+     * 归到通知栏顶部的优先对话区、按通讯类通知排序，不参与普通通知的折叠/限额；
+     * 系统也据此把本 App 识别为即时通讯应用（Android 14+ 配合 remoteMessaging 前台服务类型）。
+     */
+    private fun ensureChatShortcut(ctx: Context, from: String) {
+        runCatching {
+            val intent = Intent(ctx, MainActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra("open_chat", true)
+            }
+            val person = Person.Builder().setName(from.ifBlank { "对方" }).setImportant(true).build()
+            val shortcut = ShortcutInfoCompat.Builder(ctx, SHORTCUT_CHAT)
+                .setShortLabel("厨房消息")
+                .setLongLabel("厨房消息 · 和${from.ifBlank { "对方" }}聊天")
+                .setIcon(IconCompat.createWithResource(ctx, R.drawable.ic_stat_chat))
+                .setIntent(intent)
+                .setLongLived(true)
+                .setCategories(setOf(CATEGORY_CONVERSATION))
+                .setPerson(person)
+                .build()
+            ShortcutManagerCompat.pushDynamicShortcut(ctx, shortcut)
+        }
+    }
+
     /** 新消息提醒。点一下直接进聊天页 */
     fun notifyMessage(ctx: Context, from: String, body: String, count: Int) {
         ensureChannels(ctx)
         if (!canNotify(ctx)) return
+        ensureChatShortcut(ctx, from)
+        val now = System.currentTimeMillis()
         val title = if (count > 1) "$from · $count 条新消息" else from
+        // 通讯软件标识（二）：MessagingStyle + Person 的对话式通知，
+        // 与上面的会话快捷方式配套，系统识别为「通讯/对话」通知。
+        val style = NotificationCompat.MessagingStyle(
+            Person.Builder().setName("我").setImportant(true).build()
+        )
+            .setConversationTitle("厨房消息")
+            .addMessage(body, now, Person.Builder().setName(from.ifBlank { "对方" }).setImportant(true).build())
         val n = NotificationCompat.Builder(ctx, CHANNEL_CHAT)
             .setSmallIcon(R.drawable.ic_stat_chat)
             .setContentTitle(title)
             .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setStyle(style)
+            .setShortcutId(SHORTCUT_CHAT)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setShowWhen(true)
-            .setWhen(System.currentTimeMillis())
+            .setWhen(now)
             .setNumber(count)
             .setContentIntent(openChatIntent(ctx))
             .build()

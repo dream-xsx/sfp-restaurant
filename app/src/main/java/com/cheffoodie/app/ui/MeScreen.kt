@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.cheffoodie.app.AppViewModel
 import com.cheffoodie.app.Route
 import com.cheffoodie.app.data.ChatNotifier
+import com.cheffoodie.app.data.KeepAlive
 import com.cheffoodie.app.data.Role
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -914,11 +915,13 @@ private fun NotifyHealthCard() {
     val owner = LocalLifecycleOwner.current
     var reason by remember { mutableStateOf(ChatNotifier.blockedReason(ctx)) }
     var batteryOk by remember { mutableStateOf(ChatNotifier.batteryUnrestricted(ctx)) }
+    var accessOk by remember { mutableStateOf(KeepAlive.accessibilityEnabled(ctx)) }
     DisposableEffect(owner) {
         val obs = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 reason = ChatNotifier.blockedReason(ctx)
                 batteryOk = ChatNotifier.batteryUnrestricted(ctx)
+                accessOk = KeepAlive.accessibilityEnabled(ctx)
             }
         }
         owner.lifecycle.addObserver(obs)
@@ -967,6 +970,25 @@ private fun NotifyHealthCard() {
                 Spacer(Modifier.height(7.dp))
                 NotifyFixButton("允许后台运行") { ChatNotifier.requestIgnoreBattery(ctx) }
             }
+        }
+        // 无障碍保活：增强项，不影响上面必选项是否通过
+        Spacer(Modifier.height(10.dp))
+        if (accessOk) {
+            Text(
+                "无障碍保活已开启：被系统清后台后会自动把消息守候拉回来（只监听窗口切换，不读屏）",
+                fontSize = 11.5.sp,
+                color = Tokens.InkSoft,
+                lineHeight = 16.sp
+            )
+        } else {
+            Text(
+                "建议开启无障碍保活：被系统清后台后，系统会重新绑定它并把消息守候拉回来。只监听窗口切换，不读取屏幕内容",
+                fontSize = 11.5.sp,
+                color = Tokens.InkSoft,
+                lineHeight = 16.sp
+            )
+            Spacer(Modifier.height(7.dp))
+            NotifyFixButton("去开启无障碍保活") { KeepAlive.openAccessibilitySettings(ctx) }
         }
     }
 }
