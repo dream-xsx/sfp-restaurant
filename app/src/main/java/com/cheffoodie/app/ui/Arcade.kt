@@ -220,9 +220,13 @@ private fun GameBoard(board: Map<String, List<ArcadeScore>>, myName: String) {
                             color = Tokens.Ink,
                             modifier = Modifier.weight(1f)
                         )
-                        // 哐哐吃存的是坚持时长，其余是到达关卡
+                        // 哐哐吃存的是坚持时长；合成只有一关，不显示关数
                         Text(
-                            if (game.id == "catch") fmtDur(e.level) else "第 ${e.level} 关",
+                            when (game.id) {
+                                "catch" -> fmtDur(e.level)
+                                "merge" -> ""
+                                else -> "第 ${e.level} 关"
+                            },
                             fontSize = 10.sp,
                             color = Tokens.InkFaint
                         )
@@ -351,7 +355,8 @@ fun ArcadeGameScreen(vm: AppViewModel, gameId: String) {
     val assist = AssistBridge(
         state = vm.myAssist,
         ask = { lv -> vm.askAssist(game.id, lv) },
-        consume = { vm.consumeAssist() }
+        consume = { vm.consumeAssist() },
+        gift = { vm.claimAssistGift(game.id) }
     )
 
     when (game.id) {

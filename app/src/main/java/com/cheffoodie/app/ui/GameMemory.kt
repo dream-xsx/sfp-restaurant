@@ -331,8 +331,7 @@ fun MenuMemoryScreen(
     LaunchedEffect(assist.state, phase) {
         if (phase != GamePhase.OVER || assistUsed || assist.state != "ok") return@LaunchedEffect
         assistUsed = true
-        assist.consume()
-        revive()
+        assist.gift()   // 搭子送一件道具进背包，由玩家自己主动使用（不再自动复活）
     }
 
     LaunchedEffect(phase) {

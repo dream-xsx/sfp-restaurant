@@ -81,8 +81,8 @@ const val MOLE_CLEAR_SCORE = 10_000
 /** 难度封顶关：第 10 关起出怪节奏、目标档位与停留时间都不再变难（只涨关卡号） */
 private const val MOLE_MAX_LV = 10
 
-/** 除假动作外，所有目标的最小停留时间 0.8 秒（第 10 关所有目标都压到这个下限） */
-private const val MOLE_MIN_STAY_MS = 800L
+/** 除假动作外，所有目标的最小停留时间 0.7 秒（停留整体收紧，第 10 关压到这个下限） */
+private const val MOLE_MIN_STAY_MS = 700L
 
 /** 单颗蒜最高分值：关卡再高也不超过 500 分 */
 const val MOLE_POINT_CAP = 500
@@ -409,8 +409,7 @@ fun TapGarlicScreen(
     LaunchedEffect(assist.state, phase) {
         if (phase != GamePhase.OVER || assistUsed || assist.state != "ok") return@LaunchedEffect
         assistUsed = true
-        assist.consume()
-        revive()
+        assist.gift()   // 搭子送一件道具进背包，由玩家自己主动使用（不再自动复活）
     }
 
     DisposableEffect(Unit) {
@@ -466,8 +465,8 @@ fun TapGarlicScreen(
         val t = tuneOf(level)
         val (paceSpeed, paceDensity) = molePace(level)
         while (phase == GamePhase.PLAY) {
-            // 停留时间整体放宽 30%；第 10 关 paceSpeed≈1.352 时正好压到 0.8 秒下限
-            val stayBase = (830f / paceSpeed * 1.3f).toLong().coerceAtLeast(MOLE_MIN_STAY_MS)
+            // 停留时间收紧（较原放宽 30% 缩短）；第 10 关 paceSpeed≈1.352 时压到 0.7 秒下限
+            val stayBase = (830f / paceSpeed * 1.05f).toLong().coerceAtLeast(MOLE_MIN_STAY_MS)
             val gap = (540f / (paceSpeed * paceDensity)).toLong().coerceAtLeast(180L)
             // 10 连后：所有蒜头提前 0.1 秒冒头（给「预判」的爽感，而不是一味加快速度）
             val lead = if (combo >= 10) 100L else 0L
@@ -535,6 +534,8 @@ fun TapGarlicScreen(
             H_GARLIC, H_PURPLE, H_SOLO, H_KING -> {
                 combo += 1
                 var add = garlicPoints(h.kind, level)
+                // 连击加分：连得越多每颗多给分，但上限只加 20 分
+                add += (combo - 1).coerceIn(0, 20)
                 if (overtime) {
                     add += overtimeBonus(level)
                     val room = 3000 - bonusAddedMs

@@ -251,8 +251,8 @@ fun MergePotScreen(
     var undoBoard by remember { mutableStateOf<IntArray?>(null) }
     var undoScore by remember { mutableIntStateOf(0) }
     var undoTime by remember { mutableIntStateOf(0) }
-    // 如意漏勺：选中后点棋盘上任意一块食材把它捞走
-    var eraseMode by remember { mutableStateOf(false) }
+    // 选点消除：选中道具后点棋盘上任意一块把它铲走（清盘小铲 / 如意漏勺共用）
+    var eraseItem by remember { mutableStateOf<String?>(null) }
     // 棋盘顶部的短暂提示（打乱全场素材 / 搭子帮忙用了哪张牌）
     var boardNote by remember { mutableStateOf("") }
     var boardNoteToken by remember { mutableIntStateOf(0) }
@@ -311,7 +311,7 @@ fun MergePotScreen(
         leftMs = runTotalMs
         undoLeft = 1
         undoBoard = null
-        eraseMode = false
+        eraseItem = null
         boardNote = ""
         mergeCount = 0
         trophies = 0
@@ -336,7 +336,7 @@ fun MergePotScreen(
     fun finish(stuckBoard: Boolean = false) {
         if (phase == GamePhase.OVER) return
         phase = GamePhase.OVER
-        eraseMode = false
+        eraseItem = null
         Sound.stopAmbient()
         Sound.play(Sound.Cue.COVER, force = soundOn)
         val total = finalOf(score)
@@ -347,11 +347,12 @@ fun MergePotScreen(
         val top = topLevel(board)
         val list = ArrayList<String>()
         diffHint(total, prevScore)?.let { list.add(it) }
+        // 只有一关，不描述关卡进度；以分数评价，并把合出的大龙虾数量计入最高合成产品
+        val bestMake = if (trophies > 0) "大龙虾 ×$trophies" else "「${POT_LABELS[(top - 1).coerceIn(0, MAX_LEVEL - 1)]}」"
+        list.add("本局 $total 分，最高合成：$bestMake")
         if (trophies > 0) {
-            list.add("合出大龙虾 ×$trophies！每只 +$LOBSTER_BONUS 分，已移到右上角展示")
+            list.add("每只大龙虾 +$LOBSTER_BONUS 分，已移到右上角展示")
             if (!endless) list.add("通关后解锁「无尽模式」：开局页打开就不限时，只到盘子卡死才收摊")
-        } else if (top < MAX_LEVEL) {
-            list.add("最高叠到「${POT_LABELS[(top - 1).coerceIn(0, MAX_LEVEL - 1)]}」——离大龙虾还差 ${MAX_LEVEL - top} 级")
         }
         if (mergeCount > 0) list.add("这一局一共合了 $mergeCount 次，越合越顺手")
         hints = list
@@ -383,7 +384,7 @@ fun MergePotScreen(
             Sound.play(Sound.Cue.POP, force = soundOn)
         }
         if (leftMs <= 0) leftMs = 15_000
-        eraseMode = false
+        eraseItem = null
         burstLevel = 0
         mergeFx = emptyList()
         chainPop = 0
@@ -394,8 +395,7 @@ fun MergePotScreen(
     LaunchedEffect(assist.state, phase) {
         if (phase != GamePhase.OVER || assistUsed || assist.state != "ok") return@LaunchedEffect
         assistUsed = true
-        assist.consume()
-        revive()
+        assist.gift()   // 搭子送一件道具进背包，由玩家自己主动使用（不再自动复活）
     }
 
     LaunchedEffect(phase, runId) {
@@ -469,32 +469,23 @@ fun MergePotScreen(
         }
     }
 
-    /** 局内道具：清盘小铲（铲掉一块最低级食材）/ 双拼铲（+2 撤销） */
+    /** 局内道具：清盘小铲 / 如意漏勺（都是点选一块消除）/ 双拼铲（+2 撤销） */
     fun useItem(item: ArcadeItem) {
         if (phase != GamePhase.PLAY) return
         when (item.id) {
-            "mg_sweep" -> {
-                val b = board.copyOf()
-                val minLv = b.filter { it > 0 }.minOrNull() ?: return
-                if (!onConsumeItem(item.id)) return
-                b[b.indexOf(minLv)] = 0
-                board = b
-                mergeFx = emptyList()
-                chainPop = 0
-                Sound.play(Sound.Cue.WOOD, force = soundOn)
+            "mg_sweep", "mg_ruyi" -> {
+                // 消除类道具：点了先进「选点模式」，由玩家自己点棋盘上要消除的那一块
+                if (eraseItem == item.id) {
+                    eraseItem = null   // 再点一次取消
+                    return
+                }
+                if ((itemCounts[item.id] ?: 0) <= 0) return
+                eraseItem = item.id
+                Sound.play(Sound.Cue.ITEM, force = soundOn)
             }
             "mg_ext" -> {
                 if (!onConsumeItem(item.id)) return
                 undoLeft += 2
-                Sound.play(Sound.Cue.ITEM, force = soundOn)
-            }
-            "mg_ruyi" -> {
-                if (eraseMode) {
-                    eraseMode = false
-                    return
-                }
-                if ((itemCounts[item.id] ?: 0) <= 0) return
-                eraseMode = true
                 Sound.play(Sound.Cue.ITEM, force = soundOn)
             }
             "mg_shuffle" -> {
@@ -505,7 +496,7 @@ fun MergePotScreen(
                 undoScore = score
                 undoTime = leftMs
                 shuffleBoard()
-                eraseMode = false
+                eraseItem = null
                 mergeFx = emptyList()
                 chainPop = 0
                 note("打乱全场素材！")
@@ -514,18 +505,19 @@ fun MergePotScreen(
         }
     }
 
-    /** 如意漏勺落点：把点中的那块食材直接捞走（真正消除时才扣道具） */
+    /** 选点消除落点：把点中的那块食材铲走（真正消除时才扣道具） */
     fun eraseAt(idx: Int) {
-        if (phase != GamePhase.PLAY || !eraseMode) return
+        val tool = eraseItem ?: return
+        if (phase != GamePhase.PLAY) return
         if (board.getOrNull(idx)?.let { it > 0 } != true) return
-        if (!onConsumeItem("mg_ruyi")) {
-            eraseMode = false
+        if (!onConsumeItem(tool)) {
+            eraseItem = null
             return
         }
         val b = board.copyOf()
         b[idx] = 0
         board = b
-        eraseMode = false
+        eraseItem = null
         mergeFx = emptyList()
         chainPop = 0
         Sound.play(Sound.Cue.POP, force = soundOn)
@@ -644,8 +636,9 @@ fun MergePotScreen(
                             bestScore = best,
                             bestLevel = bestLevel,
                             isNew = isNew,
-                            note = (if (trophies > 0) "合出大龙虾 ×$trophies，搬到右上角摆着了；" else "") +
-                                "最高叠到「${POT_LABELS[(topLevel(board) - 1).coerceIn(0, MAX_LEVEL - 1)]}」，合成 $mergeCount 次。",
+                            note = "最高合成：${
+                                if (trophies > 0) "大龙虾 ×$trophies" else "「${POT_LABELS[(topLevel(board) - 1).coerceIn(0, MAX_LEVEL - 1)]}」"
+                            }，合成 $mergeCount 次。",
                             comment = comment,
                             hints = hints,
                             bonusPct = runBonusPct,
@@ -704,7 +697,7 @@ fun MergePotScreen(
                         board = board,
                         fx = mergeFx,
                         enabled = phase == GamePhase.PLAY,
-                        pickMode = eraseMode,
+                        pickMode = eraseItem != null,
                         modifier = Modifier.fillMaxSize(),
                         onDir = { play(it) },
                         onPick = { eraseAt(it) }
@@ -713,9 +706,9 @@ fun MergePotScreen(
                     if (showVictory) {
                         VictoryRibbon(token = victoryToken, modifier = Modifier.align(Alignment.Center))
                     }
-                    if (eraseMode && phase == GamePhase.PLAY) {
+                    if (eraseItem != null && phase == GamePhase.PLAY) {
                         Text(
-                            "🍲 如意漏勺：点一块食材捞走",
+                            if (eraseItem == "mg_sweep") "🥄 清盘小铲：点一块食材铲走" else "🍲 如意漏勺：点一块食材捞走",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Black,
                             color = Color.White,

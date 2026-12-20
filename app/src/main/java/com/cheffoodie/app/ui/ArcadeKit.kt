@@ -135,7 +135,7 @@ val ARCADE_ITEMS: List<ArcadeItem> = listOf(
     // —— 合成大龙虾 ——
     ArcadeItem("mg_clock", "merge", "小金钟", "开局前用：本局开局多 15 秒", "it_mg_clock", ItemTiming.PRE, 2),
     ArcadeItem("mg_lucky", "merge", "锦鲤砧板", "开局前用：开局白送一只鸡腿（4 级），起手更快", "it_mg_lucky", ItemTiming.PRE, 3),
-    ArcadeItem("mg_sweep", "merge", "清盘小铲", "局中用：铲掉场上一块最低级食材，腾一格", "it_mg_sweep", ItemTiming.IN, 1),
+    ArcadeItem("mg_sweep", "merge", "清盘小铲", "局中用：点场上任意一块食材，把它铲走腾一格", "it_mg_sweep", ItemTiming.IN, 1),
     ArcadeItem("mg_ext", "merge", "双拼铲", "局中用：立刻多 2 次撤销", "it_mg_ext", ItemTiming.IN, 1),
     ArcadeItem("mg_ruyi", "merge", "如意漏勺", "局中用：点场上任意一块食材，直接捞走（消除一格）", "it_mg_ruyi", ItemTiming.IN, 3),
     ArcadeItem("mg_shuffle", "merge", "打乱全场素材", "局中用：把盘面上所有食材的位置全部打乱重摆", "it_mg_shuffle", ItemTiming.IN, 3),

@@ -96,7 +96,9 @@ data class AssistBridge(
     /** 传当前关卡；接单那种单关无尽局传坚持的秒数 */
     val ask: (Int) -> Unit,
     /** 复活用掉了：把云端那条清掉，别让对方屏幕一直挂着 */
-    val consume: () -> Unit
+    val consume: () -> Unit,
+    /** 搭子答应后：送一件救场道具进背包，由玩家自己主动使用（不再自动复活） */
+    val gift: () -> Unit = {}
 )
 
 /** 状态之外的说明：只写一句，不解释功能 */
@@ -338,13 +340,16 @@ fun RunOverCard(
             )
         }
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatPill(if (timed) "坚持" else "到达", if (timed) fmtDur(level) else "第 $level 关", game.accent)
-            StatPill(
-                if (timed) "最长" else "最好",
-                if (timed) fmtDur(bestLevel) else if (bestLevel > 0) "第 $bestLevel 关" else "—",
-                Tokens.InkSoft
-            )
+        // 合成只有一关，不显示「第 N 关」这类关卡进度
+        if (game.id != "merge") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatPill(if (timed) "坚持" else "到达", if (timed) fmtDur(level) else "第 $level 关", game.accent)
+                StatPill(
+                    if (timed) "最长" else "最好",
+                    if (timed) fmtDur(bestLevel) else if (bestLevel > 0) "第 $bestLevel 关" else "—",
+                    Tokens.InkSoft
+                )
+            }
         }
         if (hints.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))

@@ -365,7 +365,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (code.isBlank()) return
         viewModelScope.launch {
             val st = runCatching { c.pullDetailed(code, 0) }.getOrNull()?.second ?: return@launch
-            arcadeBoard = cleanBoard(st.arcade)
+            // 服务端启动时已按 arcadeRule 统一清过旧榜，客户端不再按本机时间戳过滤，
+            // 否则各手机 arcade_rule_at 不一致会把同伴刚上的成绩误删（同伴手机数据没上榜的根因）。
+            arcadeBoard = st.arcade
         }
     }
 
@@ -465,6 +467,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val code = kitchen.code
         if (code.isBlank()) return
         viewModelScope.launch { runCatching { c.clearAssist(code) } }
+    }
+
+    /**
+     * 搭子答应后：送一件「自动救场」道具进背包，由玩家自己决定何时用（不再自动复活）。
+     * 每款游戏送一件与其救场方式等价的道具，开局时点「备好」即可生效。
+     */
+    fun claimAssistGift(gameId: String) {
+        val (itemId, name) = when (gameId) {
+            "merge" -> "mg_lucky" to "锦鲤砧板"
+            "mole" -> "ga_incense" to "长香"
+            "memory" -> "mm_refill" to "续壶茶"
+            "catch" -> "ct_revive" to "回魂汤"
+            else -> null to null
+        }
+        if (itemId != null && name != null) {
+            arcadeItems = arcadeItems + (itemId to ((arcadeItems[itemId] ?: 0) + 1))
+            store.saveArcadeItems(arcadeItems)
+            showBanner(
+                Banner(
+                    ++bannerSeq, "搭子送了你一件「$name」",
+                    "已放进背包，开局时点「备好」自己用", Tokens.Green, Glyph.Check
+                )
+            )
+        }
+        consumeAssist()
     }
 
     /** 推一步做菜进度，观看端靠它画动画 */    fun pushCookStep(orderId: String, stage: String, step: String, combo: Int, heat: Int) {
