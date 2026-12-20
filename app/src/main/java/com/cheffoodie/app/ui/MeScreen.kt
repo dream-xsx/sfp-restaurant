@@ -30,6 +30,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -42,12 +43,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.cheffoodie.app.AppViewModel
 import com.cheffoodie.app.Route
+import com.cheffoodie.app.data.ChatNotifier
 import com.cheffoodie.app.data.Role
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -329,6 +335,10 @@ fun MeScreen(vm: AppViewModel) {
                 )
             }
         )
+        if (vm.chatNotify) {
+            Spacer(Modifier.height(9.dp))
+            NotifyHealthCard()
+        }
         Spacer(Modifier.height(9.dp))
         SettingRow(
             title = "常用语",
@@ -890,5 +900,86 @@ private fun ReleaseCard(
             color = Tokens.InkFaint,
             lineHeight = 16.sp
         )
+    }
+}
+
+/**
+ * 后台通知体检卡：开着消息通知时显示在开关下面。
+ * 系统通知权限被关、通知渠道被调成静默、或没给「忽略电池优化」时，
+ * 光开着 App 里的开关还是收不到后台提醒 —— 这里把原因和去处理的按钮直接摆出来。
+ */
+@Composable
+private fun NotifyHealthCard() {
+    val ctx = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    var reason by remember { mutableStateOf(ChatNotifier.blockedReason(ctx)) }
+    var batteryOk by remember { mutableStateOf(ChatNotifier.batteryUnrestricted(ctx)) }
+    DisposableEffect(owner) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                reason = ChatNotifier.blockedReason(ctx)
+                batteryOk = ChatNotifier.batteryUnrestricted(ctx)
+            }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    val allOk = reason == null && batteryOk
+    SoftCard(
+        Modifier.fillMaxWidth(),
+        color = if (allOk) Color(0xFFEAF5EC) else Color(0xFFFFF3E7),
+        elevation = 0.dp,
+        padding = 14.dp
+    ) {
+        Text(
+            if (allOk) "后台通知已就绪" else "后台通知可能收不到",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (allOk) Tokens.Green else Tokens.TomatoDeep
+        )
+        Spacer(Modifier.height(5.dp))
+        if (allOk) {
+            Text(
+                "通知权限已开 · 已允许后台运行，锁屏或退回桌面也能收到提醒",
+                fontSize = 11.5.sp,
+                color = Tokens.InkSoft,
+                lineHeight = 16.sp
+            )
+        } else {
+            val r = reason
+            if (r != null) {
+                Text(r, fontSize = 11.5.sp, color = Tokens.InkSoft, lineHeight = 16.sp)
+                Spacer(Modifier.height(7.dp))
+                val silent = r.contains("静默") || r.contains("横幅")
+                NotifyFixButton(if (silent) "去把通知调回响铃/横幅" else "去开启通知") {
+                    if (silent) ChatNotifier.openChannelSettings(ctx)
+                    else ChatNotifier.openNotificationSettings(ctx)
+                }
+            }
+            if (!batteryOk) {
+                if (r != null) Spacer(Modifier.height(9.dp))
+                Text(
+                    "还没允许「忽略电池优化」：息屏深睡后系统会挂起后台联网，消息可能拖到亮屏才到",
+                    fontSize = 11.5.sp,
+                    color = Tokens.InkSoft,
+                    lineHeight = 16.sp
+                )
+                Spacer(Modifier.height(7.dp))
+                NotifyFixButton("允许后台运行") { ChatNotifier.requestIgnoreBattery(ctx) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotifyFixButton(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Tokens.Tomato)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+    ) {
+        Text(label, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }

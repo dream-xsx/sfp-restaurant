@@ -65,14 +65,15 @@ class CloudClient(server: String, private val passKeyProvider: () -> String = { 
         path: String,
         method: String,
         body: JSONObject?,
-        query: Map<String, String> = emptyMap()
+        query: Map<String, String> = emptyMap(),
+        readTimeoutMs: Int = 8000
     ): Pair<Int, JSONObject?> = withContext(Dispatchers.IO) {
         var conn: HttpURLConnection? = null
         try {
             conn = (URL(url(path, query)).openConnection() as HttpURLConnection).apply {
                 requestMethod = method
                 connectTimeout = 8000
-                readTimeout = 8000
+                readTimeout = readTimeoutMs
                 setRequestProperty("Accept", "application/json")
                 val pk = passKeyProvider()
                 if (pk.isNotEmpty()) setRequestProperty("X-Pass-Key", pk)
@@ -102,9 +103,10 @@ class CloudClient(server: String, private val passKeyProvider: () -> String = { 
         path: String,
         method: String = "GET",
         body: JSONObject? = null,
-        query: Map<String, String> = emptyMap()
+        query: Map<String, String> = emptyMap(),
+        readTimeoutMs: Int = 8000
     ): JSONObject? {
-        val (code, json) = callDetailed(path, method, body, query)
+        val (code, json) = callDetailed(path, method, body, query, readTimeoutMs)
         return if (code in 200..299) json else null
     }
 
@@ -201,11 +203,17 @@ class CloudClient(server: String, private val passKeyProvider: () -> String = { 
         )
     }
 
-    /** 增量拉聊天。after 传本机已有的最大 seq */
-    suspend fun fetchChat(code: String, after: Long, limit: Int = 100): Pair<Long, List<ChatMessage>>? {
+    /**
+     * 增量拉聊天。after 传本机已有的最大 seq。
+     * waitSec > 0 时走服务端长轮询：没新消息服务端先挂着，新消息一到立刻返回，最迟 waitSec 秒回空。
+     */
+    suspend fun fetchChat(code: String, after: Long, limit: Int = 100, waitSec: Int = 0): Pair<Long, List<ChatMessage>>? {
+        val q = mutableMapOf("after" to after.toString(), "limit" to limit.toString())
+        if (waitSec > 0) q["wait"] = waitSec.toString()
         val res = call(
             "/api/kitchen/$code/chat",
-            query = mapOf("after" to after.toString(), "limit" to limit.toString())
+            query = q,
+            readTimeoutMs = if (waitSec > 0) waitSec * 1000 + 8000 else 8000
         ) ?: return null
         if (!res.optBoolean("ok")) return null
         val arr = res.optJSONArray("items") ?: JSONArray()

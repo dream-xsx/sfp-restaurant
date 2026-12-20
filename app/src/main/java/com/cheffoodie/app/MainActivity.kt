@@ -80,8 +80,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    override fun onDestroy() {
-        ChatWatchService.stop(this)
-        super.onDestroy()
-    }
+    // 注意：这里不要停 ChatWatchService。
+    // 按返回键退出 App 会走 onDestroy，之前在这里 stop 服务，结果「退出去就再也收不到后台通知」。
+    // 服务只由设置里的「消息通知」开关控制（在 onStart 里按开关状态确保启动）。
 }

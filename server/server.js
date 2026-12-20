@@ -430,6 +430,52 @@ function appendArchive(code, items) {
   }
 }
 
+// ---------- 聊天长轮询 ----------
+// 后台守候服务挂着 GET /chat?after=N&wait=20：没新消息就先不回，有新消息立刻回。
+// 这样锁屏时也能秒级收到提醒，不用靠固定间隔盲轮询。等待者只在内存里，超时/断开自动清理。
+const CHAT_WAIT_MAX = 25;
+const chatWaiters = new Map(); // 厨房 code -> Set<waiter>
+
+function waitChat(k, res, after, limit, waitSec) {
+  let set = chatWaiters.get(k.code);
+  if (!set) { set = new Set(); chatWaiters.set(k.code, set); }
+  const w = { after, limit, res, done: false, timer: null };
+  const remove = () => {
+    if (w.timer) { clearTimeout(w.timer); w.timer = null; }
+    const s = chatWaiters.get(k.code);
+    if (s) { s.delete(w); if (!s.size) chatWaiters.delete(k.code); }
+  };
+  w.reply = (payload) => {
+    if (w.done) return;
+    w.done = true;
+    remove();
+    try { send(res, 200, payload); } catch (e) { /* 连接已断，忽略 */ }
+  };
+  set.add(w);
+  w.timer = setTimeout(() => {
+    // 超时回一个空列表：客户端拿到最新 seq 后会立刻重新挂上
+    w.reply({ ok: true, seq: chatOf(k).seq, items: [] });
+  }, waitSec * 1000);
+  res.on('close', () => {
+    if (w.done) return;
+    w.done = true;
+    remove();
+  });
+}
+
+/** 有新消息了：把正在等这间厨房的长轮询请求立刻叫醒 */
+function wakeChatWaiters(k) {
+  const set = chatWaiters.get(k.code);
+  if (!set || !set.size) return;
+  const c = chatOf(k);
+  for (const w of Array.from(set)) {
+    if (w.done) continue;
+    const items = c.items.filter((m) => m.seq > w.after).slice(-w.limit);
+    if (!items.length) continue;
+    w.reply({ ok: true, seq: c.seq, items });
+  }
+}
+
 // ---------- 做菜过程 ----------
 function cookOf(k) {
   if (!k.cook || typeof k.cook !== 'object') k.cook = {};
@@ -543,6 +589,9 @@ const server = http.createServer(async (req, res) => {
       ok: true,
       kitchens: Object.keys(db.kitchens).length,
       now: nowMs(),
+      // 部署后核对线上版本用：arcadeRule 应为 3；chatWaitMax>0 表示支持聊天长轮询
+      arcadeRule: ARCADE_RULE,
+      chatWaitMax: CHAT_WAIT_MAX,
       // 部署后核对数据用：dataState=restored 说明启动时从快照救回过
       dataState,
       restoredFrom,
@@ -838,7 +887,13 @@ const server = http.createServer(async (req, res) => {
       const c = chatOf(k);
       const after = Number(url.searchParams.get('after') || 0);
       const limit = Math.max(1, Math.min(200, Number(url.searchParams.get('limit') || 50)));
+      const waitSec = Math.max(0, Math.min(CHAT_WAIT_MAX, Math.floor(Number(url.searchParams.get('wait') || 0))));
       const items = c.items.filter((m) => m.seq > after).slice(-limit);
+      if (waitSec > 0 && items.length === 0) {
+        // 没有新消息就先挂着等，有新消息立刻回；超过 waitSec 回空列表
+        waitChat(k, res, after, limit, waitSec);
+        return;
+      }
       return send(res, 200, { ok: true, seq: c.seq, items });
     }
 
@@ -874,6 +929,7 @@ const server = http.createServer(async (req, res) => {
         appendArchive(k.code, overflow);
       }
       save();
+      wakeChatWaiters(k);
       return send(res, 200, { ok: true, seq: c.seq, msg });
     }
 

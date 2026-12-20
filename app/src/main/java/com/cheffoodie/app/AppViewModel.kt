@@ -1299,6 +1299,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val top = chat.maxOfOrNull { it.seq } ?: 0L
         lastSeenChatSeq = if (saved > 0L) saved else top
         if (code.isNotBlank() && saved == 0L && top > 0L) store.saveChatSeen(code, top)
+        // 老用户升级上来还没有「通知水位」：从已读处起算，别把看过的历史再推一遍通知。
+        // （没读过且本地没历史时保持 0，这样后台守候会把新来的第一条也正常提醒出来）
+        if (code.isNotBlank() && lastSeenChatSeq > 0L && store.chatNotifySeq(code) == 0L) {
+            store.saveChatNotifySeq(code, lastSeenChatSeq)
+        }
         chatKey = null
         chatSalt = ""
         chatKeyReady = false

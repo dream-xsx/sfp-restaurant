@@ -6,7 +6,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.cheffoodie.app.MainActivity
@@ -38,6 +41,7 @@ object ChatNotifier {
                 NotificationChannel(CHANNEL_CHAT, "厨房消息", NotificationManager.IMPORTANCE_HIGH).apply {
                     description = "对方发来新消息时提醒"
                     enableVibration(true)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 }
             )
         }
@@ -53,6 +57,82 @@ object ChatNotifier {
 
     fun canNotify(ctx: Context): Boolean =
         runCatching { NotificationManagerCompat.from(ctx).areNotificationsEnabled() }.getOrDefault(false)
+
+    /**
+     * 系统层有没有拦着新消息通知：null = 正常，否则返回一句给人看的原因。
+     * 设置页拿它做诊断：用户自己关了通知、或把「厨房消息」调成静默时，App 里是看不出来的。
+     */
+    fun blockedReason(ctx: Context): String? {
+        if (!canNotify(ctx)) return "系统里把本 App 的通知关掉了，新消息弹不出来"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val ch = nm.getNotificationChannel(CHANNEL_CHAT) ?: return "通知通道还没建好，开一下通知开关重试"
+            if (ch.importance < NotificationManager.IMPORTANCE_HIGH) {
+                return "「厨房消息」通知被设成了静默 / 不弹横幅，锁屏时看不到提醒"
+            }
+        }
+        return null
+    }
+
+    /**
+     * 是否已被系统允许「忽略电池优化」。
+     * 没允许的话，手机息屏深睡后会挂起网络和定时器，后台再勤快也收不到消息。
+     */
+    fun batteryUnrestricted(ctx: Context): Boolean = runCatching {
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
+        pm.isIgnoringBatteryOptimizations(ctx.packageName)
+    }.getOrDefault(false)
+
+    /** 去系统里开本 App 的通知 */
+    fun openNotificationSettings(ctx: Context) {
+        runCatching {
+            val i = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+            } else {
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))
+            }
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(i)
+        }
+    }
+
+    /** 直接去「厨房消息」通知渠道的设置页（被静音时用） */
+    fun openChannelSettings(ctx: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) { openNotificationSettings(ctx); return }
+        runCatching {
+            val i = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL_CHAT)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(i)
+        }.onFailure { openNotificationSettings(ctx) }
+    }
+
+    /** 申请忽略电池优化（系统弹窗点「允许」即可）；个别 ROM 没这个页面就退回应用详情 */
+    fun requestIgnoreBattery(ctx: Context) {
+        runCatching {
+            val i = Intent(
+                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:" + ctx.packageName)
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(i)
+        }.onFailure {
+            runCatching {
+                ctx.startActivity(
+                    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }.onFailure {
+                runCatching {
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }
+        }
+    }
 
     private fun openChatIntent(ctx: Context): PendingIntent {
         val i = Intent(ctx, MainActivity::class.java).apply {
@@ -77,6 +157,11 @@ object ChatNotifier {
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setShowWhen(true)
+            .setWhen(System.currentTimeMillis())
             .setNumber(count)
             .setContentIntent(openChatIntent(ctx))
             .build()
