@@ -225,6 +225,18 @@ object StickerSearch {
 }
 
 /**
+ * 收藏夹里的一条展示数据：path 既可能是 assets 相对路径（热门库），
+ * 也可能是应用私有目录里的绝对路径（DIY 合成 / 聊天里收藏的图）。
+ * key 用来判断「这张是不是已收藏」：hot:<id> / diy:<模板>|<文案> / chat:<photo>。
+ */
+data class FavSticker(
+    val id: String,
+    val label: String,
+    val path: String,
+    val key: String
+)
+
+/**
  * 表情包仓库：读 assets 索引 + 图片缓存 + 上传字节读取。
  * 单例，首次用 Context 初始化；图片只在第一次用到时解码，LRU 缓存 24MB。
  */
@@ -258,19 +270,29 @@ class StickerHub private constructor(private val app: Context) {
     /** 已经解码过的直接给（Compose 首帧不用闪一下占位） */
     fun peek(path: String): Bitmap? = cache.get(path)
 
-    /** 同步解码；在 IO 线程调用 */
+    /** 同步解码；在 IO 线程调用。绝对路径 = 收藏夹私有文件，其余 = assets */
     fun bitmap(path: String): Bitmap? {
         cache.get(path)?.let { return it }
         val bmp = runCatching {
-            app.assets.open(path).use { BitmapFactory.decodeStream(it) }
+            if (path.startsWith("/")) BitmapFactory.decodeFile(path)
+            else app.assets.open(path).use { BitmapFactory.decodeStream(it) }
         }.getOrNull() ?: return null
         cache.put(path, bmp)
         return bmp
     }
 
     fun assetBytes(path: String): ByteArray? = runCatching {
-        app.assets.open(path).use { it.readBytes() }
+        if (path.startsWith("/")) java.io.File(path).takeIf { it.isFile }?.readBytes()
+        else app.assets.open(path).use { it.readBytes() }
     }.getOrNull()
+
+    /** 收藏记录 → 展示数据；文件丢了（被清理/旧版本残留）就跳过 */
+    fun favSticker(ctx: Context, rec: FavRecord): FavSticker? = if (rec.type == "hot") {
+        byId(rec.id)?.let { FavSticker(it.id, rec.label.ifBlank { it.title }, it.assetPath, rec.key) }
+    } else {
+        val f = java.io.File(ctx.filesDir, "fav_stickers/" + rec.file)
+        if (rec.file.isNotBlank() && f.isFile) FavSticker(rec.id, rec.label, f.absolutePath, rec.key) else null
+    }
 
     fun search(query: String, limit: Int = 300): List<StickerHit> = StickerSearch.search(query, hot, limit)
 

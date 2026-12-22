@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,7 +68,10 @@ import com.cheffoodie.app.AppViewModel
 import com.cheffoodie.app.data.ChatCrypto
 import com.cheffoodie.app.data.ChatMessage
 import com.cheffoodie.app.data.Role
+import com.cheffoodie.app.data.StickerSaver
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -104,6 +108,27 @@ fun ChatScreen(vm: AppViewModel) {
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val chatFocus = remember { MutableInteractionSource() }
     val chatFocused by chatFocus.collectIsFocusedAsState()
+    val chatScope = rememberCoroutineScope()
+    // 长按图片/表情包 → 保存到系统相册；全屏看图里的「保存到本地」也走这里
+    val gallerySave = rememberGallerySaver { ok -> vm.notifySaved(ok) }
+    val saveMsgImage: (ChatMessage) -> Unit = { m ->
+        val path = m.photo
+        if (path == null) {
+            vm.notifySaved(false)
+        } else {
+            chatScope.launch {
+                val bytes = withContext(Dispatchers.IO) {
+                    StickerSaver.fetchChatPhotoBytes(vm.photoUrl(path), vm.chatPhotoKey(), vm.kitchen.code)
+                }
+                if (bytes == null || bytes.isEmpty()) {
+                    vm.notifySaved(false)
+                } else {
+                    val label = if (m.isStickerImage) m.stickerLabel.ifBlank { "表情包" } else "聊天图片"
+                    gallerySave(bytes, label, StickerSaver.mimeOfBytes(bytes))
+                }
+            }
+        }
+    }
 
     val pickImage = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
@@ -200,7 +225,11 @@ fun ChatScreen(vm: AppViewModel) {
                                         onRetry = { vm.retryChat(m.id) },
                                         onQuote = { vm.setReply(m) },
                                         onCopy = { clipboard.setText(AnnotatedString(m.text)) },
-                                        onNudge = { vm.sendNudge() }
+                                        onNudge = { vm.sendNudge() },
+                                        onSaveImage = { saveMsgImage(m) },
+                                        stickerFaved = m.isStickerImage && m.photo != null &&
+                                            vm.favoriteStickers.any { it.key == "chat:${m.photo}" },
+                                        onToggleStickerFav = { vm.toggleChatStickerFavorite(m) }
                                     )
                                 }
                             }
@@ -462,10 +491,14 @@ private fun Bubble(
     onRetry: () -> Unit,
     onQuote: () -> Unit,
     onCopy: () -> Unit,
-    onNudge: () -> Unit
+    onNudge: () -> Unit,
+    onSaveImage: () -> Unit,
+    stickerFaved: Boolean,
+    onToggleStickerFav: () -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
-    val failed = msg.state == "FAILED"
+    val failed = msg.state == "FAILED" ||
+        (msg.isImage && msg.photo == null && msg.state.isEmpty()) // 旧版本落盘的失败消息没存 state
 
     Row(
         Modifier.fillMaxWidth(),
@@ -509,7 +542,8 @@ private fun Bubble(
                     ) {
                         ChatPhoto(
                             msg, photoUrl, photoKey, kitchenCode,
-                            maxW = 132.dp, maxH = 132.dp, bare = true
+                            maxW = 132.dp, maxH = 132.dp, bare = true, onSave = onSaveImage,
+                            onLongPress = { menu = true }
                         )
                     }
 
@@ -563,7 +597,7 @@ private fun Bubble(
                             }
 
                             if (msg.isImage) {
-                                ChatPhoto(msg, photoUrl, photoKey, kitchenCode)
+                                ChatPhoto(msg, photoUrl, photoKey, kitchenCode, onSave = onSaveImage, onLongPress = { menu = true })
                             } else {
                                 Text(
                                     msg.text,
@@ -581,6 +615,20 @@ private fun Bubble(
                         text = { Text("引用回复", fontSize = 14.sp) },
                         onClick = { menu = false; onQuote() }
                     )
+                    // 图片：聊天拍的图、别人发的图都能存到系统相册
+                    if (msg.isImage && msg.photo != null && !failed) {
+                        DropdownMenuItem(
+                            text = { Text("保存到本地", fontSize = 14.sp) },
+                            onClick = { menu = false; onSaveImage() }
+                        )
+                    }
+                    // 表情包消息（热门库 / DIY 合成 / 别人发的）：收进收藏夹，下次直接发
+                    if (msg.isStickerImage && msg.photo != null && !failed) {
+                        DropdownMenuItem(
+                            text = { Text(if (stickerFaved) "取消收藏表情" else "收藏表情", fontSize = 14.sp) },
+                            onClick = { menu = false; onToggleStickerFav() }
+                        )
+                    }
                     if (msg.text.isNotBlank() && !msg.isStickerImage) {
                         DropdownMenuItem(
                             text = { Text("复制", fontSize = 14.sp) },
@@ -639,7 +687,10 @@ private fun ChatPhoto(
     /** 气泡内最大显示尺寸；表情包贴纸传小一点且 bare=true（不要底色、不圆角裁切） */
     maxW: androidx.compose.ui.unit.Dp = 220.dp,
     maxH: androidx.compose.ui.unit.Dp = 280.dp,
-    bare: Boolean = false
+    bare: Boolean = false,
+    onSave: (() -> Unit)? = null,
+    /** 长按图片/表情：交给外层弹菜单；必须挂在图片自己身上，否则会被内层 clickable 吞掉，长按只会打开大图 */
+    onLongPress: (() -> Unit)? = null
 ) {
     val path = msg.photo
     var zoom by remember { mutableStateOf(false) }
@@ -688,11 +739,14 @@ private fun ChatPhoto(
             androidx.compose.foundation.Image(
                 bitmap = image,
                 contentDescription = if (bare) "表情包，点一下看大图" else "聊天图片，点一下看大图",
-                modifier = Modifier.size(w, h).clip(RoundedCornerShape(if (bare) 12.dp else 0.dp)).clickable { zoom = true },
+                modifier = Modifier.size(w, h).clip(RoundedCornerShape(if (bare) 12.dp else 0.dp)).then(
+                    if (onLongPress != null) Modifier.combinedClickable(onClick = { zoom = true }, onLongClick = onLongPress)
+                    else Modifier.clickable { zoom = true }
+                ),
                 contentScale = ContentScale.Crop
             )
             if (zoom) {
-                PhotoZoom(path ?: "", image, photoUrl, photoKey, kitchenCode, onClose = { zoom = false })
+                PhotoZoom(path ?: "", image, photoUrl, photoKey, kitchenCode, onSave = onSave, onClose = { zoom = false })
             }
         }
     }
@@ -718,6 +772,7 @@ private fun PhotoZoom(
     photoUrl: (String) -> String,
     photoKey: () -> ByteArray?,
     kitchenCode: String,
+    onSave: (() -> Unit)? = null,
     onClose: () -> Unit
 ) {
     val full by produceState<ImageBitmap?>(null, path) {
@@ -739,12 +794,28 @@ private fun PhotoZoom(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 36.dp),
                 contentScale = ContentScale.Fit
             )
-            Text(
-                if (full == null) "点任意处关闭 · 正在加载高清…" else "点任意处关闭",
-                fontSize = 12.sp,
-                color = Color.White.copy(alpha = 0.8f),
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp)
-            )
+            Column(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (onSave != null) {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(Tokens.RPill))
+                            .background(Color.White.copy(alpha = 0.16f))
+                            .clickable { onSave() }
+                            .padding(horizontal = 18.dp, vertical = 9.dp)
+                    ) {
+                        Text("↓ 保存到本地", fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
+                Text(
+                    if (full == null) "点空白处关闭 · 正在加载高清…" else "点空白处关闭",
+                    fontSize = 12.sp,
+                    color = Color.White.copy(alpha = 0.8f)
+                )
+            }
         }
     }
 }

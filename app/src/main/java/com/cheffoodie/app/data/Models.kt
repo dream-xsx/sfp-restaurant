@@ -402,6 +402,8 @@ data class ChatMessage(
         put("seq", seq); put("id", id); put("from", from); put("kind", kind)
         put("text", text); put("photo", photo ?: JSONObject.NULL); put("at", at)
         if (photoEnc) put("photoEnc", true)
+        // 失败/发送中要落盘：进程被杀后重启还能点「重试」，别让失败消息变成点不动的僵尸
+        if (state.isNotEmpty()) put("state", state)
         reply?.let { r ->
             put("reply", JSONObject().put("id", r.id).put("from", r.from).put("p", r.preview))
         }
@@ -431,7 +433,8 @@ data class ChatMessage(
                     preview = it.optString("p")
                 )
             },
-            enc = o.optString("enc")
+            enc = o.optString("enc"),
+            state = o.optString("state")
         )
     }
 }

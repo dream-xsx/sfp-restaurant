@@ -11,6 +11,18 @@ import java.io.File
 import java.util.UUID
 
 /**
+ * 表情收藏夹里的一条：热门库的图只记 id，DIY / 聊天里收藏的图会把字节落到私有目录。
+ * type = "hot"（assets 里的热门表情）或 "file"（fav_stickers/ 下的自定义图）
+ */
+data class FavRecord(
+    val type: String,
+    val id: String,
+    val key: String,
+    val label: String,
+    val file: String
+)
+
+/**
  * 本机存储：厨房档案、菜品、订单、头像等。
  * 相册选中的图片会被复制进应用私有目录，避免授权失效后图片丢失。
  */
@@ -84,6 +96,75 @@ class LocalStore(private val ctx: Context) {
         if (id.isBlank()) return
         val next = (listOf(id) + loadRecentStickers().filter { it != id }).take(12)
         prefs.edit().putString("recent_stickers", next.joinToString(",")).apply()
+    }
+
+    // ---------- 表情收藏夹 ----------
+
+    private val favDir: File get() = File(ctx.filesDir, "fav_stickers").apply { mkdirs() }
+
+    /** 收藏夹文件（私有目录，卸载才清；收藏的自定义表情按 md5 命名） */
+    fun favFile(name: String): File = File(favDir, name)
+
+    fun loadFavorites(): List<FavRecord> = runCatching {
+        val raw = prefs.getString("fav_stickers_v2", "") ?: ""
+        if (raw.isBlank()) emptyList() else {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                FavRecord(
+                    type = o.optString("type"),
+                    id = o.optString("id"),
+                    key = o.optString("key"),
+                    label = o.optString("label"),
+                    file = o.optString("file")
+                )
+            }.filter { it.key.isNotBlank() && (it.type == "hot" || it.type == "file") }
+        }
+    }.getOrDefault(emptyList())
+
+    private fun saveFavorites(list: List<FavRecord>) {
+        val arr = JSONArray()
+        list.forEach { r ->
+            arr.put(JSONObject().apply {
+                put("type", r.type); put("id", r.id); put("key", r.key)
+                put("label", r.label); put("file", r.file)
+            })
+        }
+        prefs.edit().putString("fav_stickers_v2", arr.toString()).apply()
+    }
+
+    /** 新收藏的排最前 */
+    private fun putFavorite(rec: FavRecord, after: List<FavRecord>): List<FavRecord> {
+        val next = (listOf(rec) + after.filter { it.key != rec.key }).take(200)
+        saveFavorites(next)
+        return next
+    }
+
+    fun addHotFavorite(id: String, label: String): List<FavRecord> =
+        putFavorite(FavRecord("hot", id, "hot:$id", label.ifBlank { "表情包" }, ""), loadFavorites())
+
+    /**
+     * 把一张自定义表情存进收藏夹（DIY 合成 / 聊天里收藏的表情）。
+     * 同一个 key 重复收藏直接替换；文件按「key+内容」哈希命名，避免误删别的记录在用的图。
+     */
+    fun addFileFavorite(key: String, label: String, bytes: ByteArray, ext: String = "jpg"): List<FavRecord>? = runCatching {
+        if (bytes.isEmpty()) return@runCatching null
+        val cleanExt = ext.lowercase().let { if (it == "jpeg") "jpg" else it }.takeIf { it in listOf("jpg", "png", "webp") } ?: "jpg"
+        val md5 = java.security.MessageDigest.getInstance("MD5")
+            .digest(key.toByteArray(Charsets.UTF_8) + bytes)
+            .joinToString("") { "%02x".format(it) }.take(20)
+        val name = "fav_$md5.$cleanExt"
+        favFile(name).writeBytes(bytes)
+        putFavorite(FavRecord("file", name, key, label.ifBlank { "我的表情" }, name), loadFavorites())
+    }.getOrNull()
+
+    fun removeFavorite(key: String): List<FavRecord> {
+        val cur = loadFavorites()
+        cur.filter { it.key == key && it.type == "file" && it.file.isNotBlank() }
+            .forEach { rec -> runCatching { favFile(rec.file).delete() } }
+        val next = cur.filter { it.key != key }
+        saveFavorites(next)
+        return next
     }
 
     /** 菜品照片上传云端：依赖开发模式，默认关闭 */
@@ -463,7 +544,11 @@ class LocalStore(private val ctx: Context) {
         val f = chatFile(code)
         if (!f.exists()) return@runCatching emptyList()
         val arr = JSONArray(f.readText())
-        (0 until arr.length()).map { ChatMessage.from(arr.getJSONObject(it)) }
+        (0 until arr.length()).map {
+            val m = ChatMessage.from(arr.getJSONObject(it))
+            // 上次进程没等发完就退出了：重启后当失败处理，点一下可重发
+            if (m.state == "SENDING") m.copy(state = "FAILED") else m
+        }
     }.getOrDefault(emptyList())
 
     // ---------- 口令：Keystore 加密后存 prefs ----------

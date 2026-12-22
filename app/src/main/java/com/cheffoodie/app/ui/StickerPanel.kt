@@ -57,10 +57,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cheffoodie.app.AppViewModel
 import com.cheffoodie.app.data.DiyTemplate
+import com.cheffoodie.app.data.FavSticker
 import com.cheffoodie.app.data.HotSticker
 import com.cheffoodie.app.data.StickerHit
 import com.cheffoodie.app.data.StickerHub
 import com.cheffoodie.app.data.StickerMaker
+import com.cheffoodie.app.data.StickerSaver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -76,7 +78,8 @@ internal val CHAT_EMOJIS = listOf(
 /** 热门搜索词：点一下直接搜 */
 private val HOT_QUERIES = listOf(
     "无语", "笑死", "摸鱼", "穷", "打工人", "干饭", "收到", "生气", "震惊", "加油",
-    "可爱", "晚安", "可恶", "委屈", "好困", "在吗", "谢谢", "疑问", "吃瓜", "拒绝"
+    "贱贱", "熊猫头", "狗狗", "修勾", "坏笑", "得意", "可爱", "晚安", "可恶", "委屈",
+    "好困", "在吗", "谢谢", "疑问", "吃瓜", "拒绝"
 )
 
 /** 合成表情的示例文案：不知道写什么点一下就有 */
@@ -174,7 +177,8 @@ private fun StickerSearchPane(vm: AppViewModel, onClose: () -> Unit) {
     val hub = remember { StickerHub.get(ctx) }
     val focus = LocalFocusManager.current
     var query by remember { mutableStateOf("") }
-    var tab by remember { mutableStateOf(0) } // 0 = 全部表情（热门库），1 = 合成表情（DIY）
+    var tab by remember { mutableStateOf(0) } // 0 = 全部表情（热门库），1 = 合成表情（DIY），2 = 收藏夹
+    val gallerySave = rememberGallerySaver { ok -> vm.notifySaved(ok) }
 
     // 启动时后台把 2000 张的索引读出来，第一次输入不卡
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { hub.hot.size } } }
@@ -196,7 +200,7 @@ private fun StickerSearchPane(vm: AppViewModel, onClose: () -> Unit) {
                 Spacer(Modifier.width(6.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) {
-                        Text("搜表情 · 或输入一句话合成，如：可恶、摸鱼、今天不想上班", fontSize = 12.sp, color = Tokens.InkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("搜表情 · 或输入一句话合成，如：贱贱、摸鱼、熊猫头", fontSize = 12.sp, color = Tokens.InkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     BasicTextField(
                         value = query,
@@ -221,12 +225,14 @@ private fun StickerSearchPane(vm: AppViewModel, onClose: () -> Unit) {
         // 微信式二级页签
         Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp), horizontalArrangement = Arrangement.Center) {
             SubTab("全部表情", tab == 0) { tab = 0 }
-            Spacer(Modifier.width(30.dp))
+            Spacer(Modifier.width(24.dp))
             SubTab("合成表情", tab == 1) { tab = 1 }
+            Spacer(Modifier.width(24.dp))
+            SubTab(if (vm.favoriteStickers.isEmpty()) "收藏" else "收藏 ${vm.favoriteStickers.size}", tab == 2) { tab = 2 }
         }
 
-        // 没输入时给热搜词，点了直接填进搜索框
-        if (query.isBlank()) {
+        // 没输入时给热搜词，点了直接填进搜索框（只在「全部表情」页签显示，收藏/合成页签不需要）
+        if (query.isBlank() && tab == 0) {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -249,9 +255,11 @@ private fun StickerSearchPane(vm: AppViewModel, onClose: () -> Unit) {
         }
 
         if (tab == 0) {
-            RealResults(vm = vm, hub = hub, query = query, onSynthesize = { tab = 1 })
+            RealResults(vm = vm, hub = hub, query = query, gallerySave = gallerySave, onSynthesize = { tab = 1 })
+        } else if (tab == 1) {
+            SynthResults(vm = vm, rawText = query, gallerySave = gallerySave, onPickWord = { query = it }, onClose = onClose)
         } else {
-            SynthResults(vm = vm, rawText = query, onPickWord = { query = it }, onClose = onClose)
+            FavResults(vm = vm, gallerySave = gallerySave, onGoTab = { tab = it })
         }
     }
 }
@@ -278,7 +286,13 @@ private fun SubTab(label: String, active: Boolean, onClick: () -> Unit) {
 
 /** 「全部表情」：热门库 / 搜索结果，下滑自动加载更多 */
 @Composable
-private fun RealResults(vm: AppViewModel, hub: StickerHub, query: String, onSynthesize: () -> Unit) {
+private fun RealResults(
+    vm: AppViewModel,
+    hub: StickerHub,
+    query: String,
+    gallerySave: (ByteArray, String, String) -> Unit,
+    onSynthesize: () -> Unit
+) {
     val ctx = LocalContext.current
     val searching = query.isNotBlank()
 
@@ -325,11 +339,11 @@ private fun RealResults(vm: AppViewModel, hub: StickerHub, query: String, onSynt
                     Spacer(Modifier.width(4.dp))
                     Text("网络热门表情包", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
                     Spacer(Modifier.width(6.dp))
-                    Text("$total 张 · 点图直接发 · 下滑加载更多", fontSize = 10.sp, color = Tokens.InkFaint, maxLines = 1)
+                    Text("$total 张 · 点图发 · ♥ 收藏 · ↓ 存相册", fontSize = 10.sp, color = Tokens.InkFaint, maxLines = 1)
                 }
             }
             items(shown, key = { list[it].id }) { i ->
-                HotCard(vm, StickerHit(list[i], 0, emptyList()), searching = false)
+                HotCard(vm, StickerHit(list[i], 0, emptyList()), searching = false, gallerySave = gallerySave)
             }
             item(span = { GridItemSpan(maxLineSpan) }, key = "hot-footer") {
                 if (shown < total) FooterHint("继续下滑，自动加载更多（$shown/$total）")
@@ -407,7 +421,7 @@ private fun RealResults(vm: AppViewModel, hub: StickerHub, query: String, onSynt
             }
         }
         items(shown, key = { h[it].sticker.id }) { i ->
-            HotCard(vm, h[i], searching = true)
+            HotCard(vm, h[i], searching = true, gallerySave = gallerySave)
         }
         item(span = { GridItemSpan(maxLineSpan) }, key = "result-footer") {
             if (shown < h.size) FooterHint("继续下滑，自动加载更多（$shown/${h.size}）")
@@ -455,8 +469,16 @@ private fun RecentStrip(vm: AppViewModel, recent: List<HotSticker>) {
 }
 
 @Composable
-private fun HotCard(vm: AppViewModel, hit: StickerHit, searching: Boolean) {
+private fun HotCard(
+    vm: AppViewModel,
+    hit: StickerHit,
+    searching: Boolean,
+    gallerySave: (ByteArray, String, String) -> Unit
+) {
     val s = hit.sticker
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val fav = vm.isFavorite("hot:${s.id}")
     Column(
         Modifier
             .clip(RoundedCornerShape(14.dp))
@@ -487,6 +509,24 @@ private fun HotCard(vm: AppViewModel, hit: StickerHit, searching: Boolean) {
                     )
                 }
             }
+            // 收藏：下次在「收藏」页签里直接发
+            CardAction(
+                text = if (fav) "♥" else "♡",
+                tint = if (fav) Tokens.Tomato else Tokens.InkSoft,
+                modifier = Modifier.align(Alignment.TopEnd)
+            ) { vm.toggleHotFavorite(s) }
+            // 保存到系统相册
+            CardAction(
+                text = "↓",
+                tint = Tokens.InkSoft,
+                modifier = Modifier.align(Alignment.BottomEnd)
+            ) {
+                scope.launch {
+                    val bytes = withContext(Dispatchers.IO) { StickerHub.get(ctx).assetBytes(s.assetPath) }
+                    if (bytes == null || bytes.isEmpty()) vm.notifySaved(false)
+                    else gallerySave(bytes, s.title, StickerSaver.mimeOf(s.assetPath))
+                }
+            }
         }
         Text(
             s.title,
@@ -495,6 +535,33 @@ private fun HotCard(vm: AppViewModel, hit: StickerHit, searching: Boolean) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp, bottom = 1.dp)
+        )
+    }
+}
+
+/** 卡片右上/右下角的小圆按钮（♥ 收藏、↓ 保存）：白底半透明，盖在缩略图上不抢图 */
+@Composable
+private fun CardAction(
+    text: String,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier
+            .size(24.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.88f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text,
+            fontSize = 13.sp,
+            lineHeight = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = tint,
+            maxLines = 1
         )
     }
 }
@@ -524,6 +591,7 @@ internal fun StickerThumb(path: String, modifier: Modifier = Modifier) {
 private fun SynthResults(
     vm: AppViewModel,
     rawText: String,
+    gallerySave: (ByteArray, String, String) -> Unit,
     onPickWord: (String) -> Unit,
     onClose: () -> Unit
 ) {
@@ -595,9 +663,11 @@ private fun SynthResults(
             items(count, key = { ordered[it].id }) { idx ->
                 val tpl = ordered[idx]
                 SynthTile(
+                    vm = vm,
                     tpl = tpl,
                     text = text,
                     selected = selected == idx,
+                    gallerySave = gallerySave,
                     onClick = { selected = idx }
                 )
             }
@@ -670,13 +740,23 @@ private fun SynthResults(
 }
 
 @Composable
-private fun SynthTile(tpl: DiyTemplate, text: String, selected: Boolean, onClick: () -> Unit) {
+private fun SynthTile(
+    vm: AppViewModel,
+    tpl: DiyTemplate,
+    text: String,
+    selected: Boolean,
+    gallerySave: (ByteArray, String, String) -> Unit,
+    onClick: () -> Unit
+) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val bmp by produceState<ImageBitmap?>(initialValue = null, tpl.id, text) {
         value = withContext(Dispatchers.Default) {
             StickerMaker.renderBitmap(ctx, tpl, text)?.asImageBitmap()
         }
     }
+    val favKey = vm.diyFavoriteKey(tpl.id, text)
+    val fav = vm.isFavorite(favKey)
     Column(
         Modifier
             .clip(RoundedCornerShape(12.dp))
@@ -703,9 +783,27 @@ private fun SynthTile(tpl: DiyTemplate, text: String, selected: Boolean, onClick
             }
             if (selected) {
                 Box(
-                    Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape).background(Tokens.Tomato),
+                    Modifier.align(Alignment.TopStart).size(20.dp).clip(CircleShape).background(Tokens.Tomato),
                     contentAlignment = Alignment.Center
                 ) { GlyphIcon(Glyph.Check, Color.White, size = 11.dp) }
+            }
+            // 收藏这套合成成品：下次在「收藏」里直接发，不用再输入一遍
+            CardAction(
+                text = if (fav) "♥" else "♡",
+                tint = if (fav) Tokens.Tomato else Tokens.InkSoft,
+                modifier = Modifier.align(Alignment.TopEnd)
+            ) { vm.toggleDiyFavorite(tpl, text) }
+            // 把这张成品存到系统相册
+            CardAction(
+                text = "↓",
+                tint = Tokens.InkSoft,
+                modifier = Modifier.align(Alignment.BottomEnd)
+            ) {
+                scope.launch {
+                    val res = withContext(Dispatchers.Default) { StickerMaker.render(ctx, tpl, text) }
+                    if (res == null) vm.notifySaved(false)
+                    else gallerySave(res.jpeg, "${tpl.name}_${text.take(10)}", "image/jpeg")
+                }
             }
         }
         Text(
@@ -717,5 +815,108 @@ private fun SynthTile(tpl: DiyTemplate, text: String, selected: Boolean, onClick
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp, bottom = 1.dp)
         )
+    }
+}
+
+// ---------- 收藏夹：热门库 + DIY 合成 + 聊天里收藏的表情，都在这直接发 ----------
+
+@Composable
+private fun FavResults(
+    vm: AppViewModel,
+    gallerySave: (ByteArray, String, String) -> Unit,
+    onGoTab: (Int) -> Unit
+) {
+    val favs = vm.favoriteStickers
+    if (favs.isEmpty()) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("♡", fontSize = 36.sp, color = Tokens.Tomato.copy(alpha = 0.55f))
+            Spacer(Modifier.height(6.dp))
+            Text("收藏夹还是空的", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "在「全部表情」或「合成表情」里点图上的 ♡，聊天里长按表情包也能收藏；收过的会留在这，下次点一下直接发。",
+                fontSize = 11.sp,
+                color = Tokens.InkFaint,
+                textAlign = TextAlign.Center,
+                lineHeight = 16.sp
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.clip(RoundedCornerShape(Tokens.RPill)).background(Tokens.Tomato)
+                        .clickable { onGoTab(0) }.padding(horizontal = 14.dp, vertical = 8.dp)
+                ) { Text("去挑表情", fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.SemiBold) }
+                Box(
+                    Modifier.clip(RoundedCornerShape(Tokens.RPill)).background(Tokens.SurfaceWarm)
+                        .border(1.dp, Tokens.Line, RoundedCornerShape(Tokens.RPill))
+                        .clickable { onGoTab(1) }.padding(horizontal = 14.dp, vertical = 8.dp)
+                ) { Text("去合成一张", fontSize = 12.sp, color = Tokens.InkSoft, fontWeight = FontWeight.Medium) }
+            }
+        }
+        return
+    }
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }, key = "fav-header") {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)) {
+                Text("♥", fontSize = 12.sp, color = Tokens.Tomato, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(4.dp))
+                Text("我的收藏", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
+                Spacer(Modifier.width(6.dp))
+                Text("${favs.size} 张 · 点图直接发 · ♥ 取消收藏", fontSize = 10.sp, color = Tokens.InkFaint, maxLines = 1)
+            }
+        }
+        items(favs.size, key = { favs[it].key }) { i ->
+            val f = favs[i]
+            Column(
+                Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Tokens.SurfaceWarm)
+                    .clickable {
+                        if (f.key.startsWith("hot:")) vm.markStickerUsed(f.id)
+                        vm.sendStickerAsset(f.path, f.label)
+                    }
+                    .padding(5.dp)
+            ) {
+                Box(Modifier.fillMaxWidth().aspectRatio(1.06f), contentAlignment = Alignment.Center) {
+                    StickerThumb(f.path, Modifier.fillMaxSize())
+                    CardAction(
+                        text = "♥",
+                        tint = Tokens.Tomato,
+                        modifier = Modifier.align(Alignment.TopEnd)
+                    ) { vm.removeFavorite(f.key) }
+                    CardAction(
+                        text = "↓",
+                        tint = Tokens.InkSoft,
+                        modifier = Modifier.align(Alignment.BottomEnd)
+                    ) {
+                        scope.launch {
+                            val bytes = withContext(Dispatchers.IO) { StickerHub.get(ctx).assetBytes(f.path) }
+                            if (bytes == null || bytes.isEmpty()) vm.notifySaved(false)
+                            else gallerySave(bytes, f.label, StickerSaver.mimeOf(f.path))
+                        }
+                    }
+                }
+                Text(
+                    f.label,
+                    fontSize = 9.5.sp,
+                    color = Tokens.InkSoft,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp, bottom = 1.dp)
+                )
+            }
+        }
     }
 }

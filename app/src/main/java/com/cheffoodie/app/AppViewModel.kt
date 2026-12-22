@@ -18,6 +18,8 @@ import com.cheffoodie.app.data.ChatWatchService
 import com.cheffoodie.app.data.CloudClient
 import com.cheffoodie.app.data.CookState
 import com.cheffoodie.app.data.Dish
+import com.cheffoodie.app.data.DiyTemplate
+import com.cheffoodie.app.data.FavSticker
 import com.cheffoodie.app.data.Ingredient
 import com.cheffoodie.app.data.Kitchen
 import com.cheffoodie.app.data.KitchenState
@@ -31,6 +33,8 @@ import com.cheffoodie.app.data.Role
 import com.cheffoodie.app.data.Stock
 import com.cheffoodie.app.data.Sound
 import com.cheffoodie.app.data.StickerHub
+import com.cheffoodie.app.data.StickerMaker
+import com.cheffoodie.app.data.StickerSaver
 import com.cheffoodie.app.data.STICKER_IMG_PREFIX
 import com.cheffoodie.app.data.Usage
 import com.cheffoodie.app.ui.Banner
@@ -79,6 +83,10 @@ private const val SICHUAN_ART_FROM = 15
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val store = LocalStore(app)
+
+    /** 收藏夹列表（新收藏的在前）。路径可能是 assets，也可能是私有目录文件；须在 init 前声明（init 里会 refresh） */
+    var favoriteStickers by mutableStateOf<List<FavSticker>>(emptyList())
+        private set
 
     var role by mutableStateOf(store.role)
         private set
@@ -572,6 +580,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         store.migrateCatchLevel()
         arcadeBestLevel = store.loadArcadeLevel()
         seedPantryIfEmpty()
+        refreshFavorites()
         startPolling()
     }
 
@@ -1508,6 +1517,111 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         recentStickers = store.loadRecentStickers()
     }
 
+    // —— 表情收藏夹：热门库 / DIY 合成 / 聊天里的表情包都能收，下次在面板「收藏」里直接用 ——
+
+    private fun refreshFavorites() {
+        val ctx = getApplication<Application>()
+        val hub = StickerHub.get(ctx)
+        favoriteStickers = store.loadFavorites().mapNotNull { hub.favSticker(ctx, it) }
+    }
+
+    fun isFavorite(key: String): Boolean = favoriteStickers.any { it.key == key }
+
+    /** 热门表情：点 ♥ 收藏 / 再点取消 */
+    fun toggleHotFavorite(s: com.cheffoodie.app.data.HotSticker) {
+        val key = "hot:${s.id}"
+        if (favoriteStickers.any { it.key == key }) {
+            store.removeFavorite(key)
+            refreshFavorites()
+            showBanner(Banner(++bannerSeq, "已取消收藏", "「${s.title}」从收藏夹移出了", Tokens.InkSoft, Glyph.Close))
+            return
+        }
+        store.addHotFavorite(s.id, s.title)
+        refreshFavorites()
+        showBanner(Banner(++bannerSeq, "已收藏", "下次打开表情面板，点「收藏」就能直接发", Tokens.Tomato, Glyph.Star))
+    }
+
+    fun removeFavorite(key: String) {
+        store.removeFavorite(key)
+        refreshFavorites()
+        showBanner(Banner(++bannerSeq, "已取消收藏", "随时可以在表情库重新收藏", Tokens.InkSoft, Glyph.Close))
+    }
+
+    /** 每个 DIY 组合一个稳定 key：同一模板 + 同一句话只占一条收藏 */
+    fun diyFavoriteKey(tplId: String, text: String): String = "diy:$tplId|${text.trim()}"
+
+    /** 合成表情：点 ♥ 时若还没收藏，先把成品渲染成 JPEG 落到私有目录，再记进收藏夹 */
+    fun toggleDiyFavorite(tpl: DiyTemplate, text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        val key = diyFavoriteKey(tpl.id, clean)
+        if (favoriteStickers.any { it.key == key }) {
+            removeFavorite(key)
+            return
+        }
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            val res = withContext(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching { StickerMaker.render(ctx, tpl, clean) }.getOrNull()
+            }
+            if (res == null) {
+                showBanner(Banner(++bannerSeq, "没收藏成功", "这张表情没合成出来，再点一次试试", Tokens.Red, Glyph.Close))
+                return@launch
+            }
+            val rec = store.addFileFavorite(key, "${tpl.name}·${clean.take(12)}", res.jpeg, "jpg")
+            refreshFavorites()
+            if (rec != null) {
+                showBanner(Banner(++bannerSeq, "已收藏这张合成表情", "下次在「收藏」里点一下就能发", Tokens.Tomato, Glyph.Star))
+            } else {
+                showBanner(Banner(++bannerSeq, "没收藏成功", "本机存储写不进去，检查一下空间", Tokens.Red, Glyph.Close))
+            }
+        }
+    }
+
+    /** 聊天里的表情包消息（含别人发的 DIY）：下载解密后收进收藏夹；已收藏则取消 */
+    fun toggleChatStickerFavorite(msg: ChatMessage) {
+        val path = msg.photo ?: return
+        val key = "chat:$path"
+        if (favoriteStickers.any { it.key == key }) {
+            removeFavorite(key)
+            return
+        }
+        val url = photoUrl(path)
+        val code = kitchen.code
+        val pwdKey = chatPhotoKey()
+        viewModelScope.launch {
+            val bytes = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                StickerSaver.fetchChatPhotoBytes(url, pwdKey, code)
+            }
+            if (bytes == null || bytes.isEmpty()) {
+                showBanner(Banner(++bannerSeq, "收藏失败", "这张表情包没下载下来，检查网络后再试", Tokens.Red, Glyph.Close))
+                return@launch
+            }
+            val ext = when (StickerSaver.mimeOfBytes(bytes)) {
+                "image/png" -> "png"
+                "image/webp" -> "webp"
+                else -> "jpg"
+            }
+            val label = msg.stickerLabel.ifBlank { "表情包" }
+            val rec = store.addFileFavorite(key, label, bytes, ext)
+            refreshFavorites()
+            if (rec != null) {
+                showBanner(Banner(++bannerSeq, "已收藏这张表情包", "下次在表情面板点「收藏」就能直接发", Tokens.Tomato, Glyph.Star))
+            } else {
+                showBanner(Banner(++bannerSeq, "收藏失败", "本机存储写不进去，检查一下空间", Tokens.Red, Glyph.Close))
+            }
+        }
+    }
+
+    /** 保存图片 / 表情包到系统相册后的统一提示 */
+    fun notifySaved(ok: Boolean) {
+        if (ok) {
+            showBanner(Banner(++bannerSeq, "已保存到相册", "Pictures/ChefFoodie，在系统相册里能看到", Tokens.Green, Glyph.Check))
+        } else {
+            showBanner(Banner(++bannerSeq, "没保存成功", "需要存储权限或本机空间不足，检查后再试", Tokens.Red, Glyph.Close))
+        }
+    }
+
     private fun previewOf(m: ChatMessage): String = when {
         m.isStickerImage -> "［表情包］"
         m.isImage -> "［图片］"
@@ -1653,7 +1767,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun retryChat(id: String) {
-        val m = chat.firstOrNull { it.id == id && it.state == "FAILED" } ?: return
+        // photo 为空且不是发送中 = 旧版本落盘的失败消息（没存 state），同样允许点一下重试
+        val m = chat.firstOrNull {
+            it.id == id && (it.state == "FAILED" || (it.isImage && it.photo == null && it.state.isEmpty()))
+        } ?: return
         chat = chat.filterNot { it.id == id }
         store.saveChat(kitchen.code, chat)
         enqueue(m.copy(state = "", at = System.currentTimeMillis()))
