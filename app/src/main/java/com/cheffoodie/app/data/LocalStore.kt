@@ -75,6 +75,17 @@ class LocalStore(private val ctx: Context) {
         get() = prefs.getBoolean("dev_mode", false)
         set(v) = prefs.edit().putBoolean("dev_mode", v).apply()
 
+    /** 最近用过的热门表情包 id（最多 12 个，新的在前） */
+    fun loadRecentStickers(): List<String> =
+        (prefs.getString("recent_stickers", "") ?: "")
+            .split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(12)
+
+    fun pushRecentSticker(id: String) {
+        if (id.isBlank()) return
+        val next = (listOf(id) + loadRecentStickers().filter { it != id }).take(12)
+        prefs.edit().putString("recent_stickers", next.joinToString(",")).apply()
+    }
+
     /** 菜品照片上传云端：依赖开发模式，默认关闭 */
     var cloudPhotos: Boolean
         get() = prefs.getBoolean("cloud_photos", false)

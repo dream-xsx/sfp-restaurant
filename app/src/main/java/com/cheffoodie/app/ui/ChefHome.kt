@@ -547,6 +547,7 @@ private fun ChatEntryCard(vm: AppViewModel) {
                 Text(
                     when {
                         last == null -> "还没说过话，问一句今晚想吃什么"
+                        last.isStickerImage -> "${last.from.ifBlank { "对方" }}：［表情包］"
                         last.isImage -> "${last.from.ifBlank { "对方" }}：［图片］"
                         else -> "${last.from.ifBlank { "对方" }}：${last.text}"
                     },

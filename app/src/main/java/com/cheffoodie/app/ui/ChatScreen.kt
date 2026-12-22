@@ -78,20 +78,6 @@ private val QUICK_PHRASES = listOf(
     "还要一碗饭"
 )
 
-/** 面板里那排小表情：点了插进输入框，和文字一起发出去 */
-private val EMOJIS = listOf(
-    "😀", "😂", "😅", "😍", "🥲", "😭", "😡", "😴",
-    "👍", "👏", "🙏", "🔥", "❤️", "🎉", "🍜", "🥢",
-    "🍚", "🌶️", "🍲", "🥟", "🍳", "🍗", "🍰", "☕"
-)
-
-/** 表情包：整条就是一张大表情，不占正文 */
-private val STICKERS = listOf(
-    "🍜" to "来一碗", "🥢" to "开吃", "🔥" to "火气上头", "😋" to "太香了",
-    "🙏" to "辛苦了", "👌" to "收到", "🥲" to "好吃到哭", "😴" to "困成狗",
-    "🌶️" to "辣哭", "🍚" to "再来一碗", "🐟" to "摸鱼中", "🎉" to "开张啦"
-)
-
 /** 两条消息隔这么久（或跨天）就插一条居中的时间 */
 private const val SEGMENT_GAP_MS = 5 * 60 * 1000L
 
@@ -276,16 +262,14 @@ fun ChatScreen(vm: AppViewModel) {
             }
         }
 
-        // 表情 / 表情包面板
+        // 表情 / 表情包 / DIY 合成 面板
         if (panel.isNotEmpty()) {
-            EmojiPanel(
+            StickerPanel(
+                vm = vm,
                 mode = panel,
                 onMode = { panel = it },
                 onEmoji = { e -> if (draft.length < 490) vm.chatDraft = draft + e },
-                onSticker = { s ->
-                    vm.sendSticker(s)
-                    panel = ""
-                }
+                onClose = { panel = "" }
             )
         }
 
@@ -326,7 +310,7 @@ fun ChatScreen(vm: AppViewModel) {
                     .size(44.dp)
                     .clip(CircleShape)
                     .background(if (panel.isNotEmpty()) Tokens.RedSoft else Color.Transparent)
-                    .clickable { panel = if (panel.isEmpty()) "emoji" else "" },
+                    .clickable { panel = if (panel.isEmpty()) "sticker" else "" },
                 contentAlignment = Alignment.Center
             ) { GlyphIcon(Glyph.Smile, if (panel.isNotEmpty()) Tokens.Tomato else Tokens.InkSoft, size = 21.dp) }
 
@@ -474,6 +458,21 @@ private fun Bubble(
                             .padding(4.dp)
                     )
 
+                    // 表情包：整张贴纸直接显示，不套气泡（和微信里发表情包一样）
+                    msg.isStickerImage -> Box(
+                        Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .combinedClickable(
+                                onClick = { if (failed) onRetry() },
+                                onLongClick = { menu = true }
+                            )
+                    ) {
+                        ChatPhoto(
+                            msg, photoUrl, photoKey, kitchenCode,
+                            maxW = 132.dp, maxH = 132.dp, bare = true
+                        )
+                    }
+
                     else -> {
                         val shape = RoundedCornerShape(
                             topStart = if (mine) 18.dp else 6.dp,
@@ -542,7 +541,7 @@ private fun Bubble(
                         text = { Text("引用回复", fontSize = 14.sp) },
                         onClick = { menu = false; onQuote() }
                     )
-                    if (msg.text.isNotBlank()) {
+                    if (msg.text.isNotBlank() && !msg.isStickerImage) {
                         DropdownMenuItem(
                             text = { Text("复制", fontSize = 14.sp) },
                             onClick = { menu = false; onCopy() }
@@ -596,7 +595,11 @@ private fun ChatPhoto(
     msg: ChatMessage,
     photoUrl: (String) -> String,
     photoKey: () -> ByteArray?,
-    kitchenCode: String
+    kitchenCode: String,
+    /** 气泡内最大显示尺寸；表情包贴纸传小一点且 bare=true（不要底色、不圆角裁切） */
+    maxW: androidx.compose.ui.unit.Dp = 220.dp,
+    maxH: androidx.compose.ui.unit.Dp = 280.dp,
+    bare: Boolean = false
 ) {
     val path = msg.photo
     var zoom by remember { mutableStateOf(false) }
@@ -612,14 +615,14 @@ private fun ChatPhoto(
     when {
         path == null -> Box(
             Modifier
-                .width(200.dp)
-                .heightIn(min = 120.dp, max = 240.dp)
-                .background(Tokens.SurfaceWarm),
+                .width(if (bare) 118.dp else 200.dp)
+                .heightIn(min = if (bare) 92.dp else 120.dp, max = if (bare) 118.dp else 240.dp)
+                .background(Tokens.SurfaceWarm, RoundedCornerShape(if (bare) 12.dp else 0.dp)),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                if (msg.state == "SENDING") "图片上传中…" else "图片没传上去\n点一下重试",
-                fontSize = 12.sp,
+                if (msg.state == "SENDING") "表情上传中…" else "表情没发出去\n点一下重试",
+                fontSize = 11.sp,
                 color = Tokens.InkFaint,
                 textAlign = TextAlign.Center
             )
@@ -627,16 +630,14 @@ private fun ChatPhoto(
 
         image == null -> Box(
             Modifier
-                .width(200.dp)
-                .height(150.dp)
-                .background(Tokens.SurfaceWarm),
+                .width(if (bare) 118.dp else 200.dp)
+                .height(if (bare) 100.dp else 150.dp)
+                .background(Tokens.SurfaceWarm, RoundedCornerShape(if (bare) 12.dp else 0.dp)),
             contentAlignment = Alignment.Center
-        ) { Text("图片加载中…", fontSize = 12.sp, color = Tokens.InkFaint) }
+        ) { Text("表情加载中…", fontSize = 11.sp, color = Tokens.InkFaint) }
 
         else -> {
             // 按原图比例给尺寸：固定 200×240 会把宽图裁成方块，菜拍了一半就没了
-            val maxW = 220.dp
-            val maxH = 280.dp
             val ratio = image.width.toFloat() / image.height.coerceAtLeast(1).toFloat()
             var w = maxW
             var h = w / ratio
@@ -646,8 +647,8 @@ private fun ChatPhoto(
             }
             androidx.compose.foundation.Image(
                 bitmap = image,
-                contentDescription = "聊天图片，点一下看大图",
-                modifier = Modifier.size(w, h).clickable { zoom = true },
+                contentDescription = if (bare) "表情包，点一下看大图" else "聊天图片，点一下看大图",
+                modifier = Modifier.size(w, h).clip(RoundedCornerShape(if (bare) 12.dp else 0.dp)).clickable { zoom = true },
                 contentScale = ContentScale.Crop
             )
             if (zoom) {
@@ -708,83 +709,8 @@ private fun PhotoZoom(
     }
 }
 
-// ---------- 表情面板 ----------
-
-@Composable
-private fun EmojiPanel(
-    mode: String,
-    onMode: (String) -> Unit,
-    onEmoji: (String) -> Unit,
-    onSticker: (String) -> Unit
-) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-            .background(Tokens.Surface)
-            .padding(top = 8.dp, bottom = 6.dp)
-    ) {
-        Row(Modifier.padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PanelTab("表情", mode == "emoji", Tokens.Tomato) { onMode("emoji") }
-            PanelTab("表情包", mode == "sticker", Tokens.Green) { onMode("sticker") }
-        }
-        if (mode == "emoji") {
-            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-                columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(8),
-                modifier = Modifier.heightIn(max = 180.dp).padding(horizontal = 8.dp, vertical = 6.dp)
-            ) {
-                items(EMOJIS.size) { i ->
-                    val e = EMOJIS[i]
-                    Box(
-                        Modifier.size(40.dp).clickable { onEmoji(e) },
-                        contentAlignment = Alignment.Center
-                    ) { Text(e, fontSize = 22.sp) }
-                }
-            }
-        } else {
-            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-                columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(4),
-                modifier = Modifier.heightIn(max = 210.dp).padding(horizontal = 8.dp, vertical = 6.dp)
-            ) {
-                items(STICKERS.size) { i ->
-                    val (face, label) = STICKERS[i]
-                    Column(
-                        Modifier
-                            .padding(4.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Tokens.SurfaceWarm)
-                            .clickable { onSticker(face) }
-                            .padding(vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(face, fontSize = 26.sp)
-                        Text(label, fontSize = 9.5.sp, color = Tokens.InkFaint, maxLines = 1)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PanelTab(label: String, active: Boolean, tone: Color, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(Tokens.RPill))
-            .background(if (active) tone.copy(alpha = 0.12f) else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-    ) {
-        Text(
-            label,
-            fontSize = 12.sp,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (active) tone else Tokens.InkFaint
-        )
-    }
-}
-
 private fun previewOf(m: ChatMessage): String = when {
+    m.isStickerImage -> "［表情包］"
     m.isImage -> "［图片］"
     m.isNudge -> "拍了拍"
     m.isSticker -> "［表情］ ${m.text}"

@@ -30,6 +30,8 @@ import com.cheffoodie.app.data.PantryPing
 import com.cheffoodie.app.data.Role
 import com.cheffoodie.app.data.Stock
 import com.cheffoodie.app.data.Sound
+import com.cheffoodie.app.data.StickerHub
+import com.cheffoodie.app.data.STICKER_IMG_PREFIX
 import com.cheffoodie.app.data.Usage
 import com.cheffoodie.app.ui.Banner
 import com.cheffoodie.app.ui.ArcadeItem
@@ -42,6 +44,7 @@ import com.cheffoodie.app.ui.Glyph
 import com.cheffoodie.app.ui.Tokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.random.Random
 
@@ -1495,7 +1498,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 聊天图解密要用它；没就位时界面会显示占位而不是崩 */
     fun chatPhotoKey(): ByteArray? = chatKey
 
+    /** 最近用过的热门表情包（点过就排到最前，方便下次一键再发） */
+    var recentStickers by mutableStateOf(store.loadRecentStickers())
+        private set
+
+    fun markStickerUsed(id: String) {
+        if (id.isBlank()) return
+        store.pushRecentSticker(id)
+        recentStickers = store.loadRecentStickers()
+    }
+
     private fun previewOf(m: ChatMessage): String = when {
+        m.isStickerImage -> "［表情包］"
         m.isImage -> "［图片］"
         m.isNudge -> "拍了拍"
         m.isSticker -> "［表情］"
@@ -1531,7 +1545,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * 图片：先在本机落一条「上传中」的占位（有即时反馈），再压/加密/上传/发消息。
      * 之前是「先传后落消息」，一旦上传或建消息失败，界面上什么都没有，点重试也无从点起。
      */
-    fun sendImage(bytes: ByteArray) {
+    fun sendImage(bytes: ByteArray) = sendImageInternal(bytes, "")
+
+    /**
+     * 表情包（热门表情包 / DIY 合成）：走同一条图片消息通道（旧服务端也认），
+     * 正文带 [STICKER_IMG_PREFIX] 标记，气泡里不套框直接贴出来。
+     */
+    fun sendStickerImage(bytes: ByteArray, label: String) =
+        sendImageInternal(bytes, STICKER_IMG_PREFIX + label.take(24))
+
+    /** 热门表情包在 assets 里：读原始字节后直接走发送流程 */
+    fun sendStickerAsset(assetPath: String, label: String) {
+        viewModelScope.launch {
+            val bytes = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                StickerHub.get(getApplication()).assetBytes(assetPath)
+            }
+            if (bytes == null || bytes.isEmpty()) {
+                showBanner(Banner(++bannerSeq, "这张表情包没找到", "换一张试试", Tokens.Red, Glyph.Close))
+                return@launch
+            }
+            sendImageInternal(bytes, STICKER_IMG_PREFIX + label.take(24))
+        }
+    }
+
+    private fun sendImageInternal(bytes: ByteArray, text: String) {
         val c = cloud
         if (c == null || kitchen.code.isBlank()) {
             showBanner(Banner(++bannerSeq, "还没连上云端", "图片需要联网才能发出去", Tokens.Red, Glyph.Close))
@@ -1539,7 +1576,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         val r = replyOf()
         replyTarget = null
-        val m = ChatMessage(from = myName, kind = "image", photo = null, photoEnc = true, reply = r)
+        val m = ChatMessage(from = myName, kind = "image", text = text, photo = null, photoEnc = true, reply = r)
         pendingImages[m.id] = bytes
         store.savePendingPhoto(m.id, bytes)
         enqueue(m)

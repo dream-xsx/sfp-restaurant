@@ -226,6 +226,7 @@ fun MenuScreen(vm: AppViewModel) {
                             when {
                                 unread > 0 -> "$unread 条新消息"
                                 last == null -> "问一句今晚想吃什么"
+                                last.isStickerImage -> "厨神：［表情包］"
                                 last.isImage -> "厨神：［图片］"
                                 else -> "厨神：${last.text}"
                             },

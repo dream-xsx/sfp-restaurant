@@ -6,6 +6,12 @@ import java.util.UUID
 
 enum class Role { NONE, CHEF, FOODIE }
 
+/**
+ * 表情包图片复用「图片消息」通道（kind=image + 加密照片），旧服务端和旧客户端都能照常收发。
+ * 正文用这个前缀标记「这是表情包不是普通照片」，聊天里不套气泡、直接显示成一张贴纸。
+ */
+const val STICKER_IMG_PREFIX = "[表情包]"
+
 enum class OrderStatus(val label: String) {
     PENDING("待接单"),
     ACCEPTED("制作中"),
@@ -387,6 +393,9 @@ data class ChatMessage(
     val isImage: Boolean get() = kind == "image"
     val isNudge: Boolean get() = kind == "nudge"
     val isSticker: Boolean get() = kind == "sticker"
+    /** 图片通道里的表情包（热门表情包 / DIY 合成的成品） */
+    val isStickerImage: Boolean get() = kind == "image" && text.startsWith(STICKER_IMG_PREFIX)
+    val stickerLabel: String get() = if (isStickerImage) text.removePrefix(STICKER_IMG_PREFIX).trim() else ""
 
     /** 本机存盘用：不写 enc，只写解开后的明文 */
     fun toJson(): JSONObject = JSONObject().apply {

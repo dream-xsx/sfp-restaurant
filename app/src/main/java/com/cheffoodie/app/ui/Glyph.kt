@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
  * 内联矢量图标：全部用 Canvas 画出，不依赖任何图标库，离线可用。
  * 统一 1.8dp 圆头线条，与暖食系的柔和感一致。
  */
-enum class Glyph { Back, Close, Plus, Minus, Check, Bell, Cart, Pot, List, User, Camera, Pencil, Trash, Clock, Share, Fire, Chevron, Switch, Star, Lock, Smile, Quote, Hand }
+enum class Glyph { Back, Close, Plus, Minus, Check, Bell, Cart, Pot, List, User, Camera, Pencil, Trash, Clock, Share, Fire, Chevron, Switch, Star, Lock, Smile, Quote, Hand, Search, Sparkle }
 
 @Composable
 fun GlyphIcon(
@@ -43,6 +43,23 @@ fun GlyphIcon(
         fun fillPath(p: Path) = drawPath(p, tint)
 
         when (glyph) {
+            Glyph.Search -> {
+                drawCircle(tint, s * 0.27f, Offset(0.43f * s, 0.43f * s), style = Stroke(sw, cap = cap))
+                line(0.63f, 0.63f, 0.84f, 0.84f)
+            }
+            Glyph.Sparkle -> {
+                val p = Path().apply {
+                    moveTo(0.50f * s, 0.14f * s)
+                    quadraticTo(0.54f * s, 0.44f * s, 0.84f * s, 0.48f * s)
+                    quadraticTo(0.54f * s, 0.52f * s, 0.50f * s, 0.86f * s)
+                    quadraticTo(0.46f * s, 0.52f * s, 0.16f * s, 0.48f * s)
+                    quadraticTo(0.46f * s, 0.44f * s, 0.50f * s, 0.14f * s)
+                    close()
+                }
+                if (filled) fillPath(p) else strokePath(p)
+                drawCircle(tint, sw * 0.9f, Offset(0.82f * s, 0.20f * s))
+                drawCircle(tint, sw * 0.7f, Offset(0.18f * s, 0.78f * s))
+            }
             Glyph.Back -> {
                 line(0.62f, 0.18f, 0.30f, 0.50f); line(0.30f, 0.50f, 0.62f, 0.82f)
             }

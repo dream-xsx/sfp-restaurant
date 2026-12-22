@@ -157,6 +157,7 @@ class ChatWatchService : Service() {
     }
 
     private fun previewOf(m: ChatMessage, key: ByteArray?, code: String): String = when {
+        m.isStickerImage -> "［表情包］"
         m.isImage -> "［图片］"
         m.isSticker -> "［表情］ ${m.text}"
         m.isNudge -> "拍了拍你"
