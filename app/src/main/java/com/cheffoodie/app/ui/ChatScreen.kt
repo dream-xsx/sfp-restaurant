@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +53,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -63,6 +67,7 @@ import com.cheffoodie.app.AppViewModel
 import com.cheffoodie.app.data.ChatCrypto
 import com.cheffoodie.app.data.ChatMessage
 import com.cheffoodie.app.data.Role
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -95,6 +100,10 @@ fun ChatScreen(vm: AppViewModel) {
     var showQuick by remember { mutableStateOf(vm.chatQuick) }
     val listState = rememberLazyListState()
     val clipboard = LocalClipboardManager.current
+    val focusManager = LocalFocusManager.current
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val chatFocus = remember { MutableInteractionSource() }
+    val chatFocused by chatFocus.collectIsFocusedAsState()
 
     val pickImage = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
@@ -109,6 +118,27 @@ fun ChatScreen(vm: AppViewModel) {
     }
     LaunchedEffect(lastRowKey) {
         if (rows.isNotEmpty()) listState.animateScrollToItem(rows.lastIndex)
+    }
+
+    val panelOpen = panel.isNotEmpty()
+    // 点输入框开始打字：收起表情面板，别让面板和键盘一起把聊天记录挤没
+    LaunchedEffect(chatFocused) { if (chatFocused) panel = "" }
+    // 键盘弹出时窗口变矮，列表默认还停在原来的锚点，最后几条就被键盘挡住了。
+    // 等 insets 生效后再滚回末行（键盘动画期间补一次），最近的消息始终露在键盘上方。
+    LaunchedEffect(imeVisible) {
+        if (imeVisible && rows.isNotEmpty()) {
+            delay(90)
+            listState.scrollToItem(rows.lastIndex)
+            delay(240)
+            listState.scrollToItem(rows.lastIndex)
+        }
+    }
+    // 输入框换行 / 变高时列表继续贴底
+    LaunchedEffect(draft.length) {
+        if (imeVisible && rows.isNotEmpty() && panel.isEmpty()) {
+            delay(40)
+            listState.scrollToItem(rows.lastIndex)
+        }
     }
 
     Column(Modifier.fillMaxSize().background(Tokens.Cream)) {
@@ -129,6 +159,8 @@ fun ChatScreen(vm: AppViewModel) {
             }
         )
 
+        // 在面板里打字时（搜表情 / 合成表情），键盘 + 面板已占满屏幕，聊天记录先让位给面板（同微信）
+        if (!(panelOpen && imeVisible)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (vm.chat.isEmpty()) {
                 EmptyState(
@@ -177,9 +209,10 @@ fun ChatScreen(vm: AppViewModel) {
                 }
             }
         }
+        }
 
-        // 快捷招呼语：给个小叉，嫌占地方就收起来（设置里也能再打开）
-        if (showQuick) {
+        // 快捷招呼语：给个小叉，嫌占地方就收起来（设置里也能再打开）；开了面板就让位
+        if (showQuick && !panelOpen) {
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -210,7 +243,7 @@ fun ChatScreen(vm: AppViewModel) {
                     contentAlignment = Alignment.Center
                 ) { GlyphIcon(Glyph.Close, Tokens.InkFaint, size = 14.dp) }
             }
-        } else {
+        } else if (!panelOpen) {
             Box(
                 Modifier.fillMaxWidth().clickable {
                     showQuick = true
@@ -262,14 +295,16 @@ fun ChatScreen(vm: AppViewModel) {
             }
         }
 
-        // 表情 / 表情包 / DIY 合成 面板
-        if (panel.isNotEmpty()) {
+        // 表情 / 表情包 / 合成表情 面板
+        if (panelOpen) {
             StickerPanel(
                 vm = vm,
                 mode = panel,
                 onMode = { panel = it },
                 onEmoji = { e -> if (draft.length < 490) vm.chatDraft = draft + e },
-                onClose = { panel = "" }
+                onClose = { panel = "" },
+                // 键盘没出来时固定高度；在面板里打字时占满键盘以上的全部空间，内容可滚动也不被遮
+                modifier = if (imeVisible) Modifier.weight(1f) else Modifier.height(352.dp)
             )
         }
 
@@ -299,7 +334,8 @@ fun ChatScreen(vm: AppViewModel) {
                     placeholder = "说点什么…（可换行）",
                     singleLine = false,
                     maxLines = 5,
-                    textSize = 15
+                    textSize = 15,
+                    interaction = chatFocus
                 )
             }
 
@@ -310,7 +346,11 @@ fun ChatScreen(vm: AppViewModel) {
                     .size(44.dp)
                     .clip(CircleShape)
                     .background(if (panel.isNotEmpty()) Tokens.RedSoft else Color.Transparent)
-                    .clickable { panel = if (panel.isEmpty()) "sticker" else "" },
+                    .clickable {
+                        // 开面板前先把键盘收掉，不然键盘 + 面板一起顶着，聊天记录只剩一条缝
+                        focusManager.clearFocus()
+                        panel = if (panel.isEmpty()) "sticker" else ""
+                    },
                 contentAlignment = Alignment.Center
             ) { GlyphIcon(Glyph.Smile, if (panel.isNotEmpty()) Tokens.Tomato else Tokens.InkSoft, size = 21.dp) }
 

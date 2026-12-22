@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -29,6 +30,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -48,6 +51,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,18 +73,24 @@ internal val CHAT_EMOJIS = listOf(
     "🤣", "🥹", "😋", "🤤", "😎", "🤔", "🙈", "💪"
 )
 
-/** 搜索框下的热门搜索词：点一下直接搜，微信那种「猜你想搜」 */
+/** 热门搜索词：点一下直接搜 */
 private val HOT_QUERIES = listOf(
-    "无语", "笑死", "摸鱼", "穷", "打工人", "干饭", "收到", "生气", "震惊", "加油", "可爱", "晚安"
+    "无语", "笑死", "摸鱼", "穷", "打工人", "干饭", "收到", "生气", "震惊", "加油",
+    "可爱", "晚安", "可恶", "委屈", "好困", "在吗", "谢谢", "疑问", "吃瓜", "拒绝"
 )
 
-/** DIY 文案示例：不知道写什么点一下就有 */
+/** 合成表情的示例文案：不知道写什么点一下就有 */
 private val DIY_EXAMPLES = listOf(
-    "今天不想上班", "老板又画饼了", "笑死我了", "穷得吃土",
-    "谢谢老板", "无语了", "今天也要加油", "晚安世界"
+    "可恶", "无语", "今天不想上班", "老板又画饼了", "笑死我了", "穷得吃土",
+    "谢谢老板", "今天也要加油", "晚安世界", "不想起床", "真香", "我太难了",
+    "你别说了", "在吗", "厉害了", "什么时候下班"
 )
 
-/** 面板高度：三列缩略图能露出近两行，又不至于把聊天记录挤没 */
+/** 一页多少张（下滑自动加载下一页） */
+private const val PAGE = 36
+private const val DIY_PAGE = 12
+
+/** 面板默认高度（键盘没出来时）：三列缩略图露出近两行，又不至于把聊天记录挤没 */
 private val PANEL_HEIGHT = 352.dp
 
 @Composable
@@ -89,40 +99,12 @@ fun StickerPanel(
     mode: String,
     onMode: (String) -> Unit,
     onEmoji: (String) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val diy = remember { DiyState() }
-
-    // 生成是异步的：用序号丢弃「文案已经改了才回来的旧结果」
-    fun launchGenerate(raw: String, off: Int) {
-        val t = raw.trim()
-        if (t.isEmpty()) return
-        val my = ++diy.genSeq
-        diy.busy = true
-        diy.selected = -1
-        diy.generatingFor = t
-        scope.launch {
-            val list = withContext(Dispatchers.Default) {
-                StickerMaker.batch(t, off).mapNotNull { tpl ->
-                    StickerMaker.render(ctx, tpl, t)?.let { r ->
-                        DiyCandidate(tpl, r.bitmap.asImageBitmap(), r.jpeg)
-                    }
-                }
-            }
-            if (my != diy.genSeq) return@launch
-            diy.candidates = list
-            diy.generatedFor = t
-            diy.offset = off
-            diy.busy = false
-        }
-    }
-
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .height(PANEL_HEIGHT)
             .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
             .background(Tokens.Surface)
     ) {
@@ -131,50 +113,14 @@ fun StickerPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             StickerTab("表情", mode == "emoji", Tokens.Tomato) { onMode("emoji") }
-            StickerTab("表情包", mode == "sticker", Tokens.Green) { onMode("sticker") }
-            StickerTab("DIY 合成", mode == "diy", Tokens.Caramel) { onMode("diy") }
+            StickerTab("表情包", mode != "emoji", Tokens.Green) { onMode("sticker") }
             Spacer(Modifier.weight(1f))
             Box(
                 Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onClose),
                 contentAlignment = Alignment.Center
             ) { GlyphIcon(Glyph.Close, Tokens.InkFaint, size = 13.dp) }
         }
-        when (mode) {
-            "emoji" -> EmojiPane(onEmoji)
-            "diy" -> DiyPane(
-                vm = vm,
-                diy = diy,
-                onText = { v ->
-                    val t = v.take(32)
-                    diy.text = t
-                    diy.selected = -1
-                    if (diy.busy && diy.generatingFor != t.trim()) {
-                        // 文案改了，路上那批不算数
-                        diy.genSeq++
-                        diy.busy = false
-                    }
-                    if (diy.generatedFor.isNotEmpty() && diy.generatedFor != t.trim()) {
-                        diy.candidates = emptyList()
-                        diy.generatedFor = ""
-                    }
-                },
-                onGenerate = { raw, off -> launchGenerate(raw, off) },
-                onSent = onClose
-            )
-            else -> HotPane(
-                vm = vm,
-                onUseForDiy = { q ->
-                    val t = q.trim().take(32)
-                    diy.text = t
-                    diy.selected = -1
-                    diy.candidates = emptyList()
-                    diy.generatedFor = ""
-                    diy.genSeq++
-                    diy.busy = false
-                    onMode("diy")
-                }
-            )
-        }
+        if (mode == "emoji") EmojiPane(onEmoji) else StickerSearchPane(vm, onClose)
     }
 }
 
@@ -220,42 +166,41 @@ private fun EmojiPane(onEmoji: (String) -> Unit) {
     }
 }
 
-// ---------- 表情包（热门库 + 智能搜索）----------
+// ---------- 表情搜索：全部表情 / 合成表情 ----------
 
 @Composable
-private fun HotPane(vm: AppViewModel, onUseForDiy: (String) -> Unit) {
+private fun StickerSearchPane(vm: AppViewModel, onClose: () -> Unit) {
     val ctx = LocalContext.current
-    var query by remember { mutableStateOf("") }
-    val hits = remember(query) { StickerHub.get(ctx).search(query) }
+    val hub = remember { StickerHub.get(ctx) }
     val focus = LocalFocusManager.current
-    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-    // 换了搜索词就回到结果最前面，避免沿用上一次滚动位置错过最相关的几张
-    androidx.compose.runtime.LaunchedEffect(query) { gridState.scrollToItem(0) }
-    // 在网格外面读「最近使用」：发完一张后这里要重组，网格里的头部才会跟着刷新
-    val recent = if (query.isBlank()) vm.recentStickers.mapNotNull { StickerHub.get(ctx).byId(it) } else emptyList()
+    var query by remember { mutableStateOf("") }
+    var tab by remember { mutableStateOf(0) } // 0 = 全部表情（热门库），1 = 合成表情（DIY）
+
+    // 启动时后台把 2000 张的索引读出来，第一次输入不卡
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { hub.hot.size } } }
 
     Column(Modifier.fillMaxSize()) {
         // 搜索框
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
-                Modifier.weight(1f).height(36.dp)
+                Modifier.weight(1f).height(38.dp)
                     .clip(RoundedCornerShape(Tokens.RPill))
                     .background(Tokens.SurfaceWarm)
-                    .padding(horizontal = 11.dp),
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 GlyphIcon(Glyph.Search, Tokens.InkFaint, size = 14.dp)
                 Spacer(Modifier.width(6.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) {
-                        Text("搜表情包，如：无语、摸鱼、穷、下班", fontSize = 12.sp, color = Tokens.InkFaint, maxLines = 1)
+                        Text("搜表情 · 或输入一句话合成，如：可恶、摸鱼、今天不想上班", fontSize = 12.sp, color = Tokens.InkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     BasicTextField(
                         value = query,
-                        onValueChange = { query = it.replace("\n", "").take(20) },
+                        onValueChange = { query = it.replace("\n", "").take(40) },
                         singleLine = true,
                         textStyle = TextStyle(fontSize = 12.5.sp, color = Tokens.Ink, fontWeight = FontWeight.Medium),
                         cursorBrush = SolidColor(Tokens.Tomato),
@@ -266,67 +211,103 @@ private fun HotPane(vm: AppViewModel, onUseForDiy: (String) -> Unit) {
                 }
                 if (query.isNotEmpty()) {
                     Box(
-                        Modifier.size(22.dp).clip(CircleShape).clickable { query = "" },
+                        Modifier.size(24.dp).clip(CircleShape).clickable { query = "" },
                         contentAlignment = Alignment.Center
                     ) { GlyphIcon(Glyph.Close, Tokens.InkFaint, size = 10.dp) }
                 }
             }
         }
 
-        // 热搜词
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            items(HOT_QUERIES.size) { i ->
-                val kw = HOT_QUERIES[i]
-                val active = query == kw
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(Tokens.RPill))
-                        .background(if (active) Tokens.GreenSoft else Tokens.Surface)
-                        .border(1.dp, if (active) Tokens.Green.copy(alpha = 0.45f) else Tokens.Line, RoundedCornerShape(Tokens.RPill))
-                        .clickable { query = if (active) "" else kw }
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        kw,
-                        fontSize = 11.sp,
-                        color = if (active) Tokens.Green else Tokens.InkSoft,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
-                    )
-                }
-            }
+        // 微信式二级页签
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp), horizontalArrangement = Arrangement.Center) {
+            SubTab("全部表情", tab == 0) { tab = 0 }
+            Spacer(Modifier.width(30.dp))
+            SubTab("合成表情", tab == 1) { tab = 1 }
         }
 
-        if (hits.isEmpty() && query.isNotBlank()) {
-            // 没搜到：引导用这句话直接 DIY 一张
-            Column(
-                Modifier.fillMaxWidth().padding(top = 24.dp, start = 20.dp, end = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+        // 没输入时给热搜词，点了直接填进搜索框
+        if (query.isBlank()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(bottom = 4.dp)
             ) {
-                GlyphIcon(Glyph.Smile, Tokens.SurfaceDeep, size = 38.dp)
-                Spacer(Modifier.height(8.dp))
-                Text("没找到「$query」相关的表情包", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Tokens.InkSoft)
-                Spacer(Modifier.height(4.dp))
-                Text("换个说法试试，或者用这句话合成一张专属的", fontSize = 11.sp, color = Tokens.InkFaint)
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(Tokens.RPill))
-                        .background(Tokens.Tomato)
-                        .clickable { onUseForDiy(query) }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    GlyphIcon(Glyph.Sparkle, Color.White, size = 13.dp)
-                    Spacer(Modifier.width(5.dp))
-                    Text("用「$query」DIY 合成", fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                items(HOT_QUERIES.size) { i ->
+                    val kw = HOT_QUERIES[i]
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(Tokens.RPill))
+                            .background(Tokens.SurfaceWarm)
+                            .border(1.dp, Tokens.Line, RoundedCornerShape(Tokens.RPill))
+                            .clickable { query = kw }
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(kw, fontSize = 11.sp, color = Tokens.InkSoft)
+                    }
                 }
             }
-            return@Column
         }
 
+        if (tab == 0) {
+            RealResults(vm = vm, hub = hub, query = query, onSynthesize = { tab = 1 })
+        } else {
+            SynthResults(vm = vm, rawText = query, onPickWord = { query = it }, onClose = onClose)
+        }
+    }
+}
+
+@Composable
+private fun SubTab(label: String, active: Boolean, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(onClick = onClick)) {
+        Text(
+            label,
+            fontSize = 13.5.sp,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            color = if (active) Tokens.Ink else Tokens.InkFaint,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
+        Box(
+            Modifier
+                .width(if (active) 46.dp else 0.dp)
+                .height(2.5.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(Tokens.Ink)
+        )
+    }
+}
+
+/** 「全部表情」：热门库 / 搜索结果，下滑自动加载更多 */
+@Composable
+private fun RealResults(vm: AppViewModel, hub: StickerHub, query: String, onSynthesize: () -> Unit) {
+    val ctx = LocalContext.current
+    val searching = query.isNotBlank()
+
+    if (!searching) {
+        var all by remember { mutableStateOf<List<HotSticker>>(emptyList()) }
+        LaunchedEffect(Unit) {
+            if (all.isEmpty()) all = withContext(Dispatchers.IO) { hub.hot }
+        }
+        val list = all
+        if (list.isEmpty()) {
+            LoadingBox("正在整理表情库…")
+            return
+        }
+        val total = list.size
+        var page by remember { mutableStateOf(1) }
+        val shown = minOf(total, page * PAGE)
+        val gridState = rememberLazyGridState()
+        val nearBottom by remember {
+            derivedStateOf {
+                val info = gridState.layoutInfo
+                val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+                info.totalItemsCount > 0 && last >= info.totalItemsCount - 8
+            }
+        }
+        LaunchedEffect(nearBottom, page, total) {
+            if (nearBottom && shown < total) page++
+        }
+        // 最近用过：发完一张要刷新这里
+        val recent = vm.recentStickers.mapNotNull { hub.byId(it) }
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
             state = gridState,
@@ -335,37 +316,117 @@ private fun HotPane(vm: AppViewModel, onUseForDiy: (String) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // 最近用过：只在不搜索时出现，排在热门前面
-            if (query.isBlank()) {
-                if (recent.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "recent") {
-                        RecentStrip(vm, recent)
-                    }
-                }
-                item(span = { GridItemSpan(maxLineSpan) }, key = "hot-header") {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                        GlyphIcon(Glyph.Fire, Tokens.Tomato, size = 13.dp)
-                        Spacer(Modifier.width(4.dp))
-                        Text("网络热门表情包", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
-                        Spacer(Modifier.width(6.dp))
-                        Text("${hits.size} 张 · 点一下直接发", fontSize = 10.sp, color = Tokens.InkFaint)
-                    }
-                }
-            } else {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "result-header") {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                        GlyphIcon(Glyph.Sparkle, Tokens.Green, size = 13.dp)
-                        Spacer(Modifier.width(4.dp))
-                        Text("为你匹配「$query」", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
-                        Spacer(Modifier.width(6.dp))
-                        Text("${hits.size} 张 · 按相关度排序", fontSize = 10.sp, color = Tokens.InkFaint)
-                    }
+            if (recent.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "recent") { RecentStrip(vm, recent) }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }, key = "hot-header") {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                    GlyphIcon(Glyph.Fire, Tokens.Tomato, size = 13.dp)
+                    Spacer(Modifier.width(4.dp))
+                    Text("网络热门表情包", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
+                    Spacer(Modifier.width(6.dp))
+                    Text("$total 张 · 点图直接发 · 下滑加载更多", fontSize = 10.sp, color = Tokens.InkFaint, maxLines = 1)
                 }
             }
-            items(hits.size, key = { hits[it].sticker.id }) { i ->
-                HotCard(vm, hits[i], searching = query.isNotBlank())
+            items(shown, key = { list[it].id }) { i ->
+                HotCard(vm, StickerHit(list[i], 0, emptyList()), searching = false)
+            }
+            item(span = { GridItemSpan(maxLineSpan) }, key = "hot-footer") {
+                if (shown < total) FooterHint("继续下滑，自动加载更多（$shown/$total）")
+                else FooterHint("已加载全部 $total 张表情 · 也可以在搜索框输入一句话合成")
             }
         }
+        return
+    }
+
+    // 搜索：异步算分，避免在输入时卡主线程
+    var hits by remember(query) { mutableStateOf<List<StickerHit>?>(null) }
+    LaunchedEffect(query) {
+        hits = withContext(Dispatchers.Default) { hub.search(query, 300) }
+    }
+    val h = hits
+    if (h == null) {
+        LoadingBox("正在匹配「$query」…")
+        return
+    }
+    if (h.isEmpty()) {
+        Column(
+            Modifier.fillMaxWidth().padding(top = 26.dp, start = 20.dp, end = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            GlyphIcon(Glyph.Smile, Tokens.SurfaceDeep, size = 38.dp)
+            Spacer(Modifier.height(8.dp))
+            Text("库里暂时没有「$query」相关的表情", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Tokens.InkSoft)
+            Spacer(Modifier.height(4.dp))
+            Text("换个更常见的说法，或者用这句话合成一张专属的", fontSize = 11.sp, color = Tokens.InkFaint, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(Tokens.RPill))
+                    .background(Tokens.Tomato)
+                    .clickable { onSynthesize() }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                GlyphIcon(Glyph.Sparkle, Color.White, size = 13.dp)
+                Spacer(Modifier.width(5.dp))
+                Text("用「$query」合成表情", fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+        return
+    }
+    var page by remember(query) { mutableStateOf(1) }
+    val shown = minOf(h.size, page * PAGE)
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(query) { gridState.scrollToItem(0) }
+    val nearBottom by remember {
+        derivedStateOf {
+            val info = gridState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            info.totalItemsCount > 0 && last >= info.totalItemsCount - 8
+        }
+    }
+    LaunchedEffect(nearBottom, page, h.size) {
+        if (nearBottom && shown < h.size) page++
+    }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        state = gridState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }, key = "result-header") {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                GlyphIcon(Glyph.Sparkle, Tokens.Green, size = 13.dp)
+                Spacer(Modifier.width(4.dp))
+                Text("为你匹配「$query」", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
+                Spacer(Modifier.width(6.dp))
+                Text("${h.size} 张 · 按相关度排序", fontSize = 10.sp, color = Tokens.InkFaint, maxLines = 1)
+            }
+        }
+        items(shown, key = { h[it].sticker.id }) { i ->
+            HotCard(vm, h[i], searching = true)
+        }
+        item(span = { GridItemSpan(maxLineSpan) }, key = "result-footer") {
+            if (shown < h.size) FooterHint("继续下滑，自动加载更多（$shown/${h.size}）")
+            else FooterHint("已加载全部 ${h.size} 张 · 不满意可以切到「合成表情」自己合")
+        }
+    }
+}
+
+@Composable
+private fun LoadingBox(text: String) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
+        Text(text, fontSize = 12.sp, color = Tokens.InkFaint)
+    }
+}
+
+@Composable
+private fun FooterHint(text: String) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+        Text(text, fontSize = 10.5.sp, color = Tokens.InkFaint)
     }
 }
 
@@ -457,283 +518,204 @@ internal fun StickerThumb(path: String, modifier: Modifier = Modifier) {
     }
 }
 
-// ---------- DIY 合成 ----------
-
-private class DiyState {
-    var text by mutableStateOf("")
-    var candidates by mutableStateOf<List<DiyCandidate>>(emptyList())
-    var generatedFor by mutableStateOf("")
-    var generatingFor by mutableStateOf("")
-    var offset by mutableStateOf(0)
-    var selected by mutableStateOf(-1)
-    var busy by mutableStateOf(false)
-    var genSeq by mutableStateOf(0)
-}
-
-private data class DiyCandidate(
-    val template: DiyTemplate,
-    val image: ImageBitmap,
-    val bytes: ByteArray
-)
+// ---------- 合成表情（DIY）：模板很多，往下滑自动加载更多 ----------
 
 @Composable
-private fun DiyPane(
+private fun SynthResults(
     vm: AppViewModel,
-    diy: DiyState,
-    onText: (String) -> Unit,
-    onGenerate: (String, Int) -> Unit,
-    onSent: () -> Unit
+    rawText: String,
+    onPickWord: (String) -> Unit,
+    onClose: () -> Unit
 ) {
-    val focus = LocalFocusManager.current
-    val text = diy.text
-    val matched = remember(text) { StickerMaker.rankTemplates(text).take(6) }
-    val valid = diy.candidates.isNotEmpty() && diy.generatedFor == text.trim()
-
-    Column(Modifier.fillMaxSize()) {
-        // 文案输入 + 生成按钮
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                Modifier.weight(1f).height(42.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Tokens.SurfaceWarm)
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
+    val ctx = LocalContext.current
+    val text = rawText.trim()
+    if (text.isEmpty()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Text("输入一句话，自动匹配模板合成表情", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
+            Spacer(Modifier.height(4.dp))
+            Text("模板很多：卡片 / 气泡 / 印章 / 小票 / 弹窗 / emoji / 熊猫头 / 举牌 / 龙图… 往下滑会一直加载更多，点选一张再发送。", fontSize = 11.sp, color = Tokens.InkFaint, lineHeight = 16.sp)
+            Spacer(Modifier.height(10.dp))
+            Text("不知道写什么？点一个试试：", fontSize = 11.sp, color = Tokens.InkSoft, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(6.dp))
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                modifier = Modifier.fillMaxSize()
             ) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (text.isEmpty()) {
-                        Text("输入台词，自动匹配模板，如：今天不想上班", fontSize = 12.5.sp, color = Tokens.InkFaint, maxLines = 1)
-                    }
-                    BasicTextField(
-                        value = text,
-                        onValueChange = { onText(it.replace("\n", "")) },
-                        singleLine = true,
-                        textStyle = TextStyle(fontSize = 13.sp, color = Tokens.Ink, fontWeight = FontWeight.Medium),
-                        cursorBrush = SolidColor(Tokens.Tomato),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = {
-                            focus.clearFocus()
-                            if (text.isNotBlank()) onGenerate(text, 0)
-                        }),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                if (text.isNotEmpty()) {
-                    Box(
-                        Modifier.size(24.dp).clip(CircleShape).clickable { onText("") },
-                        contentAlignment = Alignment.Center
-                    ) { GlyphIcon(Glyph.Close, Tokens.InkFaint, size = 10.dp) }
-                }
-            }
-            Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier
-                    .height(42.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (text.isNotBlank() && !diy.busy) Tokens.Tomato else Tokens.SurfaceDeep)
-                    .clickable(enabled = text.isNotBlank() && !diy.busy) {
-                        focus.clearFocus()
-                        onGenerate(text, 0)
-                    }
-                    .padding(horizontal = 14.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    GlyphIcon(Glyph.Sparkle, if (text.isNotBlank() && !diy.busy) Color.White else Tokens.InkFaint, size = 14.dp)
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        if (diy.busy) "生成中" else "生成 6 张",
-                        fontSize = 12.5.sp,
-                        color = if (text.isNotBlank() && !diy.busy) Color.White else Tokens.InkFaint,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-
-        // 自动匹配到的模板 / 示例
-        if (text.isNotBlank()) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                modifier = Modifier.padding(top = 2.dp)
-            ) {
-                item(key = "match-label") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        GlyphIcon(Glyph.Sparkle, Tokens.Caramel, size = 12.dp)
-                        Spacer(Modifier.width(3.dp))
-                        Text("已匹配", fontSize = 10.5.sp, color = Tokens.Caramel, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                items(matched.size, key = { "m-" + matched[it].id }) { i ->
-                    val t = matched[i]
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(Tokens.RPill))
-                            .background(Tokens.SurfaceWarm)
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        Text(t.name, fontSize = 10.sp, color = Tokens.InkSoft, maxLines = 1)
-                    }
-                }
-            }
-        } else {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(top = 3.dp)
-            ) {
-                items(DIY_EXAMPLES.size) { i ->
+                items(DIY_EXAMPLES.size, key = { "ex-" + DIY_EXAMPLES[it] }) { i ->
                     val ex = DIY_EXAMPLES[i]
                     Box(
                         Modifier
+                            .fillMaxWidth()
                             .clip(RoundedCornerShape(Tokens.RPill))
                             .background(Tokens.SurfaceWarm)
                             .border(1.dp, Tokens.Line, RoundedCornerShape(Tokens.RPill))
-                            .clickable {
-                                onText(ex)
-                                onGenerate(ex, 0)
-                            }
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) { Text(ex, fontSize = 11.sp, color = Tokens.InkSoft) }
+                            .clickable { onPickWord(ex) }
+                            .padding(horizontal = 11.dp, vertical = 8.dp)
+                    ) { Text(ex, fontSize = 12.sp, color = Tokens.InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
         }
+        return
+    }
 
-        // 候选成品区
-        Box(Modifier.fillMaxWidth().weight(1f).padding(top = 6.dp)) {
-            when {
-                diy.busy -> Column(
-                    Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text("正在批量生成 6 张成品…", fontSize = 12.sp, color = Tokens.InkSoft, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.height(4.dp))
-                    Text("自动套用最合适的模板，马上就好", fontSize = 10.5.sp, color = Tokens.InkFaint)
-                }
+    val scope = rememberCoroutineScope()
+    val ranked = remember(text) { StickerMaker.rankTemplates(ctx, text) }
+    val total = ranked.size
+    var offset by remember(text) { mutableStateOf(0) }
+    val ordered = remember(ranked, offset) {
+        if (total == 0) ranked else if (offset == 0) ranked else (0 until total).map { ranked[(offset + it) % total] }
+    }
+    var count by remember(text, offset) { mutableStateOf(minOf(total, DIY_PAGE)) }
+    var selected by remember(text, offset) { mutableStateOf(-1) }
+    var sending by remember { mutableStateOf(false) }
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(text, offset) { gridState.scrollToItem(0) }
+    val nearBottom by remember {
+        derivedStateOf {
+            val info = gridState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            info.totalItemsCount > 0 && last >= info.totalItemsCount - 5
+        }
+    }
+    LaunchedEffect(nearBottom, count, total) {
+        if (nearBottom && count < total) count = minOf(total, count + DIY_PAGE)
+    }
 
-                valid -> Column(Modifier.fillMaxSize()) {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(diy.candidates.size) { idx ->
-                            val c = diy.candidates[idx]
-                            val sel = diy.selected == idx
-                            Column(
-                                Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (sel) Tokens.RedSoft else Tokens.SurfaceWarm)
-                                    .border(
-                                        if (sel) 2.dp else 1.dp,
-                                        if (sel) Tokens.Tomato else Tokens.Line.copy(alpha = 0.7f),
-                                        RoundedCornerShape(12.dp)
-                                    )
-                                    .clickable { diy.selected = idx }
-                                    .padding(5.dp)
-                            ) {
-                                Box(Modifier.fillMaxWidth().aspectRatio(1.08f), contentAlignment = Alignment.Center) {
-                                    Image(
-                                        bitmap = c.image,
-                                        contentDescription = c.template.name,
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                    if (sel) {
-                                        Box(
-                                            Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape).background(Tokens.Tomato),
-                                            contentAlignment = Alignment.Center
-                                        ) { GlyphIcon(Glyph.Check, Color.White, size = 11.dp) }
-                                    }
-                                }
-                                Text(
-                                    c.template.name,
-                                    fontSize = 9.5.sp,
-                                    color = if (sel) Tokens.Tomato else Tokens.InkSoft,
-                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp, bottom = 1.dp)
-                                )
+    Column(Modifier.fillMaxSize()) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            state = gridState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(count, key = { ordered[it].id }) { idx ->
+                val tpl = ordered[idx]
+                SynthTile(
+                    tpl = tpl,
+                    text = text,
+                    selected = selected == idx,
+                    onClick = { selected = idx }
+                )
+            }
+            item(span = { GridItemSpan(maxLineSpan) }, key = "synth-footer") {
+                if (count < total) FooterHint("继续下滑，自动加载更多模板（$count/$total）")
+                else FooterHint("全部 $total 套模板都在这了 · 没选中就点「换一批」换个顺序")
+            }
+        }
+
+        // 底部操作条：已选 / 换一批 / 发送表情
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                when {
+                    selected in ordered.indices && selected < count -> "已选：${ordered[selected].name}"
+                    else -> "点选一张成品再发送 · 共 $total 套模板"
+                },
+                fontSize = 11.sp,
+                color = if (selected >= 0) Tokens.Tomato else Tokens.InkFaint,
+                fontWeight = if (selected >= 0) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(Tokens.RPill))
+                    .background(Tokens.SurfaceWarm)
+                    .clickable(enabled = total > 1) {
+                        offset = (offset + DIY_PAGE) % total
+                    }
+                    .padding(horizontal = 11.dp, vertical = 7.dp)
+            ) { Text("换一批", fontSize = 11.5.sp, color = Tokens.InkSoft, fontWeight = FontWeight.Medium) }
+            Spacer(Modifier.width(7.dp))
+            val canSend = selected in 0 until count && !sending
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(Tokens.RPill))
+                    .background(if (canSend) Tokens.Tomato else Tokens.SurfaceDeep)
+                    .clickable(enabled = canSend) {
+                        val tpl = ordered.getOrNull(selected) ?: return@clickable
+                        selected = -1
+                        sending = true
+                        scope.launch {
+                            val bytes = withContext(Dispatchers.Default) {
+                                StickerMaker.render(ctx, tpl, text)?.jpeg
+                            }
+                            sending = false
+                            if (bytes != null) {
+                                vm.sendStickerImage(bytes, tpl.name)
+                                onClose()
+                            } else {
+                                selected = -1
                             }
                         }
                     }
-                    // 底部操作条：换一批 / 发送
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            if (diy.selected in diy.candidates.indices) "已选：${diy.candidates[diy.selected].template.name}" else "点选一张成品再发送",
-                            fontSize = 11.sp,
-                            color = if (diy.selected in diy.candidates.indices) Tokens.Tomato else Tokens.InkFaint,
-                            fontWeight = if (diy.selected in diy.candidates.indices) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(Tokens.RPill))
-                                .background(Tokens.SurfaceWarm)
-                                .clickable(enabled = !diy.busy) {
-                                    onGenerate(text, (diy.offset + 5) % StickerMaker.templates.size)
-                                }
-                                .padding(horizontal = 11.dp, vertical = 7.dp)
-                        ) { Text("换一批", fontSize = 11.5.sp, color = Tokens.InkSoft, fontWeight = FontWeight.Medium) }
-                        Spacer(Modifier.width(7.dp))
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(Tokens.RPill))
-                                .background(if (diy.selected in diy.candidates.indices) Tokens.Tomato else Tokens.SurfaceDeep)
-                                .clickable(enabled = diy.selected in diy.candidates.indices) {
-                                    val c = diy.candidates.getOrNull(diy.selected)
-                                    if (c != null) {
-                                        diy.candidates = emptyList()
-                                        diy.generatedFor = ""
-                                        diy.selected = -1
-                                        vm.sendStickerImage(c.bytes, c.template.name)
-                                        onSent()
-                                    }
-                                }
-                                .padding(horizontal = 14.dp, vertical = 7.dp)
-                        ) {
-                            Text(
-                                "发送表情",
-                                fontSize = 11.5.sp,
-                                color = if (diy.selected in diy.candidates.indices) Color.White else Tokens.InkFaint,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-
-                else -> Column(
-                    Modifier.fillMaxSize().padding(horizontal = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        if (text.isBlank()) "输入一句台词，自动匹配 6 个模板批量出图" else "点「生成 6 张」或按回车，马上出成品",
-                        fontSize = 12.sp,
-                        color = Tokens.InkSoft,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        if (text.isBlank()) "共 ${StickerMaker.templates.size} 套模板：龙图熊猫 · 粉毛举牌 · 猫猫举牌 · 我的意见 · 一巴掌 · 无语流汗 · 微信气泡 · 黑底大字 · 爆炸贴 · 红底黄字"
-                        else "会优先套用：" + matched.joinToString(" · ") { it.name },
-                        fontSize = 10.sp,
-                        color = Tokens.InkFaint
-                    )
-                }
+                    .padding(horizontal = 14.dp, vertical = 7.dp)
+            ) {
+                Text(
+                    if (sending) "发送中" else "发送表情",
+                    fontSize = 11.5.sp,
+                    color = if (canSend) Color.White else Tokens.InkFaint,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun SynthTile(tpl: DiyTemplate, text: String, selected: Boolean, onClick: () -> Unit) {
+    val ctx = LocalContext.current
+    val bmp by produceState<ImageBitmap?>(initialValue = null, tpl.id, text) {
+        value = withContext(Dispatchers.Default) {
+            StickerMaker.renderBitmap(ctx, tpl, text)?.asImageBitmap()
+        }
+    }
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) Tokens.RedSoft else Tokens.SurfaceWarm)
+            .border(
+                if (selected) 2.dp else 1.dp,
+                if (selected) Tokens.Tomato else Tokens.Line.copy(alpha = 0.7f),
+                RoundedCornerShape(12.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(5.dp)
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+            val im = bmp
+            if (im != null) {
+                Image(
+                    bitmap = im,
+                    contentDescription = tpl.name,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Tokens.SurfaceDeep))
+            }
+            if (selected) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape).background(Tokens.Tomato),
+                    contentAlignment = Alignment.Center
+                ) { GlyphIcon(Glyph.Check, Color.White, size = 11.dp) }
+            }
+        }
+        Text(
+            tpl.name,
+            fontSize = 9.5.sp,
+            color = if (selected) Tokens.Tomato else Tokens.InkSoft,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp, bottom = 1.dp)
+        )
     }
 }

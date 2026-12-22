@@ -19,6 +19,12 @@ data class HotSticker(
     val tags: List<String>
 ) {
     val assetPath: String get() = "stickers/hot/$file"
+
+    // 搜索用的归一化字段：每张只算一次，两千张的库也不会在输入时卡顿
+    val nTitle: String by lazy { StickerSearch.norm(title) }
+    val nCat: String by lazy { StickerSearch.norm(cat) }
+    val nTags: List<String> by lazy { tags.map { StickerSearch.norm(it) } }
+    val nHay: String by lazy { nTitle + nCat + nTags.joinToString("") }
 }
 
 /** 搜索结果：命中了什么、为什么排前面（给界面展示「为什么推这张」） */
@@ -30,8 +36,8 @@ data class StickerHit(
 
 /**
  * 表情包搜索的「智能」部分：不是把输入当子串硬匹配，而是先识别意图，再按
- * 「标题原文 > 标签 > 意图近义词 > 单字/二元组重叠 > 类目」分层打分。
- * 例：输入「今天累死了不想上班」→ 命中「摸鱼 / 打工人」意图 → 推「摸摸鱼」「下班时间到了请滚」等。
+ * 「标题原文 > 标签 > 类目 > 意图近义词扩展 > 二元组重叠」分层打分。
+ * 例：输入「今天累死了不想上班」→ 识别出 摸鱼 / 打工人 / 摆烂 → 推「摸摸鱼」「下班时间到了请滚」等。
  */
 object StickerSearch {
 
@@ -42,191 +48,185 @@ object StickerSearch {
 
     fun norm(s: String): String = s.lowercase(Locale.ROOT).replace(PUNCT, "")
 
-    private val INTENTS = listOf(
-        Intent(
-            "无语",
-            listOf("无语", "服了", "醉了", "离谱", "沉默", "绝了", "麻了", "呵呵", "行吧", "乌鱼子", "栓q", "无力吐槽", "算我输", "无语子", "服气", "我服"),
-            listOf("无语", "服", "沉默", "离谱", "麻", "且慢", "告辞", "呵呵", "素质三连", "不听", "行吧", "绝了")
-        ),
-        Intent(
-            "笑",
-            listOf("笑死", "哈哈", "好笑", "搞笑", "开心", "快乐", "嘻嘻", "绷不住", "蚌埠住", "乐死", "逗", "笑", "沙雕", "喜感"),
-            listOf("笑", "哈哈", "乐", "喜", "吃瓜", "龇牙", "沙雕", "逗")
-        ),
-        Intent(
-            "哭",
-            listOf("想哭", "哭了", "委屈", "难过", "伤心", "破防", "心碎", "emo", "嘤嘤", "泪目", "扎心", "可怜", "无助"),
-            listOf("哭", "委屈", "难过", "伤心", "弱小", "可怜", "无助", "嘤", "泪")
-        ),
-        Intent(
-            "穷",
-            listOf("穷死", "好穷", "没钱", "吃土", "月光", "买不起", "穷鬼", "要饭", "好贵", "太贵", "穷"),
-            listOf("穷", "要饭", "钱", "工资", "买")
-        ),
-        Intent(
-            "摸鱼",
-            listOf("摸鱼", "好累", "累死", "困死", "晚安", "摆烂", "躺平", "划水", "不想上班", "不想工作", "偷懒", "歇会", "睡觉", "好困", "累了", "困"),
-            listOf("摸鱼", "摸", "睡", "晚安", "困", "躺", "摆烂", "放假", "假期")
-        ),
-        Intent(
-            "打工人",
-            listOf("加班", "上班", "下班", "打工", "工作", "老板", "代码", "bug", "需求", "改稿", "产品", "打工人", "搬砖", "开工", "程序员", "写代码", "工资", "画饼"),
-            listOf("加班", "上班", "下班", "打工", "代码", "BUG", "bug", "程序员", "老板", "需求", "改", "产品", "群里", "头发", "工作", "工资", "写代码")
-        ),
-        Intent(
-            "生气",
-            listOf("生气", "气死", "好气", "烦死", "好烦", "火大", "恼怒", "讨厌", "滚开", "揍", "打你", "过分", "愤怒"),
-            listOf("生气", "气", "怒", "烦", "滚", "打死", "凶", "板砖", "出招", "拍", "打死")
-        ),
-        Intent(
-            "震惊",
-            listOf("震惊", "卧槽", "我靠", "居然", "竟然", "不会吧", "天哪", "夸张", "惊了", "吓死", "害怕", "什么鬼", "真的假的"),
-            listOf("震惊", "居然", "竟然", "危", "害怕", "怕", "不敢", "发现", "无敌")
-        ),
-        Intent(
-            "干饭",
-            listOf("好吃", "干饭", "饿了", "好饿", "吃饭", "奶茶", "火锅", "夜宵", "馋", "汉堡", "下午茶", "喝一杯", "饿", "吃啥", "吃"),
-            listOf("吃", "饭", "饿", "奶茶", "汉堡", "假期", "筷子", "肉", "吃货")
-        ),
-        Intent(
-            "夸",
-            listOf("厉害", "牛啊", "真牛", "牛逼", "很强", "太强", "真棒", "666", "大佬", "佩服", "优秀", "好帅", "带带", "求带", "带飞", "绝绝子", "yyds"),
-            listOf("棒", "牛", "帅", "大佬", "强", "found", "厉害", "牛逼", "无敌", "精神", "萌新")
-        ),
-        Intent(
-            "可爱",
-            listOf("可爱", "好萌", "卖萌", "爱你", "比心", "么么", "贴贴", "撒娇", "喵喵", "喜欢", "心动了", "萌萌"),
-            listOf("可爱", "萌", "爱你", "喜欢", "喵", "敲可爱", "小可爱")
-        ),
-        Intent(
-            "收到",
-            listOf("收到", "好的", "好哒", "明白", "可以", "ok", "嗯嗯", "懂了", "知道了", "没问题", "行吧", "安排", "遵命"),
-            listOf("好了", "听我说", "收到", "可以", "好哒", "行", "懂", "听我")
-        ),
-        Intent(
-            "拒绝",
-            listOf("不要", "不行", "拒绝", "算了", "免谈", "不可以", "别烦", "告辞", "再见", "走了", "不听", "不同意", "不给"),
-            listOf("别", "不要", "不改", "不听", "不", "再说", "打死", "告辞", "且慢")
-        ),
-        Intent(
-            "感谢",
-            listOf("谢谢", "感谢", "多谢", "谢啦", "辛苦", "感激", "爱了", "太好了", "感动", "贴心"),
-            listOf("谢谢", "感谢", "爱你", "喜欢", "抱", "可爱", "棒", "辛苦", "比心", "感动")
-        ),
-        Intent(
-            "疑问",
-            listOf("问号", "???", "？？？", "什么情况", "迷茫", "疑惑", "不懂", "为什么", "啥意思", "怎么回"),
-            listOf("迷茫", "什么", "？", "?")
-        ),
-        Intent(
-            "吃瓜",
-            listOf("吃瓜", "围观", "看戏", "热闹", "前排", "看热闹"),
-            listOf("吃瓜", "围观", "听我说")
-        ),
-        Intent(
-            "加油",
-            listOf("加油", "冲鸭", "冲啊", "奥利给", "打气", "鼓励", "雄起", "好运", "祝贺", "恭喜", "上岸", "必胜", "生日快乐"),
-            listOf("加油", "冲", "精神", "出招", "喜", "帅", "无敌")
-        )
-    )
+    val INTENTS: List<Intent> by lazy {
+        STICKER_INTENT_DEFS.map { def ->
+            // 意图名本身也算 cue（搜「笑」「穷」「烦」直接命中），再并上常用词大词表
+            val cues = (listOf(def.name) + def.cues + STICKER_EASY_CUES[def.name].orEmpty())
+                .map { norm(it) }.filter { it.isNotEmpty() }.distinct()
+            val expand = def.expand.map { e -> norm(e) }.filter { e -> e.isNotEmpty() }.distinct()
+            Intent(def.name, cues, expand)
+        }
+    }
+
+    private val BY_NAME: Map<String, Intent> by lazy { INTENTS.associateBy { it.name } }
+
+    /** 结果太少时至少补到这个数（相关意图 → 单字重叠 → 热门兜底），保证常见词都有结果 */
+    private const val MIN_RESULTS = 24
+
+    /** 单字重叠时忽略的高频虚字，避免「的/了/我」这种字谁都沾一点 */
+    private const val STOP_CHARS = "的了我你他她它是都在有和就不也吗呢啊吧呀哦嗯好很太真要会能可将把被让给这那哪个些么一二三四五六七八九十"
 
     fun intentsOf(text: String): List<Intent> {
         val n = norm(text)
         if (n.isEmpty()) return emptyList()
         // 纯标点（???、？？）归一化后会变空串，不能让它匹配所有输入
-        return INTENTS.filter { it.cues.any { c -> val cn = norm(c); cn.isNotEmpty() && n.contains(cn) } }
+        return INTENTS.filter { it.cues.any { c -> c.isNotEmpty() && (n.contains(c) || (n.length >= 2 && c.length > n.length && c.length - n.length <= 2 && c.contains(n))) } }
     }
 
     /**
-     * 搜索：[query] 为空返回全部（按热度顺序）；否则按相关度排序，只留 score > 0 的。
+     * 搜索：[query] 为空返回全部（按热度顺序，最多 limit 条）；否则按相关度排序。
+     * 分层：① 标题/标签/类目/二元组/意图近义词直接命中；② 不够时用语义相邻的意图再捞一轮；
+     * ③ 还不够用单字重叠补；④ 再不够用热门表情兜底。所以常见词基本都有可用结果。
+     * 调用方可在后台线程调用；单次约 1~5ms（两千张的库）。
      */
-    fun search(query: String, items: List<HotSticker>, limit: Int = 36): List<StickerHit> {
+    fun search(query: String, items: List<HotSticker>, limit: Int = 300): List<StickerHit> {
         val q = norm(query)
-        if (q.isEmpty()) return items.map { StickerHit(it, 0, emptyList()) }
+        if (q.isEmpty()) return items.take(limit).map { StickerHit(it, 0, emptyList()) }
         val cues = intentsOf(query)
+        val n = items.size
+        val scores = IntArray(n)
+        val reasons = arrayOfNulls<List<String>>(n)
+        var hitCount = 0
 
-        val hits = ArrayList<StickerHit>()
-        items.forEachIndexed { index, item ->
-            val titleN = norm(item.title)
-            val catN = norm(item.cat)
-            val tagN = item.tags.map { norm(it) }
-            val hay = titleN + catN + tagN.joinToString("")
-            var score = 0
-            val reasons = LinkedHashSet<String>()
-
-            // 1) 标题直接包含查询（单字查询也算：猫 / 穷 / 笑）
-            if (titleN.contains(q)) {
-                score += 14
-                reasons += "标题"
-            }
-            // 2) 二元组重叠：整句输入（如「今天累死了不想上班」）也能捞到相关标题
-            if (q.length >= 2) {
-                var hit = 0
-                val seen = HashSet<String>()
-                for (i in 0 until q.length - 1) {
-                    val bg = q.substring(i, i + 2)
-                    if (seen.add(bg) && hay.contains(bg)) hit++
-                }
-                score += minOf(hit, 5)
-            }
-            // 3) 标签直接命中（用户说的是标签词，或标签包住了查询）
-            for (t in item.tags) {
-                val tn = norm(t)
-                if (tn.isEmpty()) continue
-                if (q.contains(tn) || tn.contains(q)) {
-                    score += 8
-                    reasons += t
-                }
-            }
-            // 4) 类目命中：搜「猫」「狗」「熊猫」「打工人」
-            if (catN.isNotEmpty() && (q.contains(catN) || catN.contains(q))) {
-                score += 8
-                reasons += item.cat
-            }
-            // 5) 意图：标签对齐 + 近义词扩展（每个意图最多算两个近义词，避免一个意图刷满整屏）
-            for (c in cues) {
-                if (item.tags.any { norm(it) == norm(c.name) }) {
-                    score += 7
-                    if (reasons.size < 3) reasons += c.name
-                }
-                var used = 0
-                for (kw in c.expand) {
-                    if (used >= 2) break
-                    val k = norm(kw)
-                    if (k.isEmpty()) continue
-                    var hit = false
-                    if (titleN.contains(k)) {
-                        score += 4 + k.length // 越具体（越长）的词越值钱：「哈哈」比「笑」更像在大笑
-                        hit = true
-                    }
-                    if (tagN.any { it.contains(k) }) {
-                        score += 4
-                        hit = true
-                    }
-                    if (catN.contains(k)) {
-                        score += 2
-                        hit = true
-                    }
-                    if (hit) {
-                        used++
-                        if (reasons.size < 3) reasons += kw
-                    }
-                }
-            }
-
-            if (score > 0) {
-                // 同分时热门（靠前）的排前面：用小数位保留热度顺序
-                val ranked = score * 100 - index
-                hits += StickerHit(item, ranked, reasons.take(2).toList())
+        // ① 直接命中
+        for (i in 0 until n) {
+            val (s, r) = directScore(items[i], q, cues)
+            if (s > 0) {
+                scores[i] = s
+                reasons[i] = r
+                hitCount++
             }
         }
-        return hits.sortedByDescending { it.score }.take(limit)
+
+        // ② 语义相邻意图：换个说法找同类表情（分数封顶，永远排在直接命中后面）
+        if (hitCount < MIN_RESULTS && cues.isNotEmpty()) {
+            val related = cues.flatMap { STICKER_RELATED[it.name].orEmpty() }
+                .mapNotNull { BY_NAME[it] }.distinct()
+            if (related.isNotEmpty()) {
+                for (i in 0 until n) {
+                    if (scores[i] > 0) continue
+                    if (hitCount >= 90) break
+                    val (s, _) = directScore(items[i], q, related)
+                    if (s > 0) {
+                        scores[i] = minOf(12, (s * 3) / 5 + 1)
+                        reasons[i] = related.firstOrNull { r -> r.expand.any { k -> items[i].nHay.contains(k) } }
+                            ?.let { r -> listOf(r.name) }
+                        hitCount++
+                    }
+                }
+            }
+        }
+
+        // ③ 单字重叠：查询里任意一个有意义的汉字出现在标题/标签/类目里就算相关（如「海龟」→ 带「海」的图）
+        //    只对汉字生效，且数量封顶，避免英文/常见字把整库都捞出来
+        if (hitCount < MIN_RESULTS && q.length >= 2 && q.all { it in '\u4e00'..'\u9fff' }) {
+            val chars = q.toCharArray().filter { it !in STOP_CHARS }.distinct().take(4)
+            if (chars.isNotEmpty()) {
+                for (i in 0 until n) {
+                    if (scores[i] > 0) continue
+                    if (hitCount >= 64) break
+                    val hay = items[i].nHay
+                    val shared = chars.count { hay.contains(it) }
+                    if (shared > 0) {
+                        scores[i] = minOf(9, shared * 3)
+                        reasons[i] = listOf("相关")
+                        hitCount++
+                    }
+                }
+            }
+        }
+
+        val out = ArrayList<StickerHit>(hitCount + MIN_RESULTS)
+        for (i in 0 until n) {
+            if (scores[i] > 0) out += StickerHit(items[i], scores[i] * 100 - i, reasons[i] ?: emptyList())
+        }
+        if (out.size < limit) {
+            // ④ 热门兜底：再少也先把最热门的补上，保证界面有东西可点
+            for (i in 0 until n) {
+                if (out.size >= minOf(limit, maxOf(MIN_RESULTS, 12))) break
+                if (scores[i] > 0) continue
+                out += StickerHit(items[i], -i - 1, emptyList())
+            }
+        }
+        return out.sortedByDescending { it.score }.take(limit)
+    }
+
+    /** 单条打分的直接命中部分（返回 分数 与 命中原因） */
+    private fun directScore(item: HotSticker, q: String, cues: List<Intent>): Pair<Int, List<String>> {
+        val titleN = item.nTitle
+        val catN = item.nCat
+        val tagN = item.nTags
+        val hay = item.nHay
+        var score = 0
+        val reasons = LinkedHashSet<String>()
+
+        // 1) 标题直接包含查询（单字查询也算：猫 / 穷 / 笑）
+        if (titleN.contains(q)) {
+            score += 14
+            reasons += "标题"
+        }
+        // 2) 二元组重叠：整句输入（如「今天累死了不想上班」）也能捞到相关标题
+        if (q.length >= 2) {
+            var hit = 0
+            val seen = HashSet<String>()
+            for (i in 0 until q.length - 1) {
+                val bg = q.substring(i, i + 2)
+                if (seen.add(bg) && hay.contains(bg)) hit++
+            }
+            score += minOf(hit, 5)
+        }
+        // 3) 标签直接命中（用户说的是标签词，或标签包住了查询；单字查询也允许命中标签）
+        for (i in item.tags.indices) {
+            val tn = tagN[i]
+            if (tn.isEmpty()) continue
+            if (q.contains(tn)) {
+                score += 8
+                if (reasons.size < 3) reasons += item.tags[i]
+            } else if (tn.length >= 2 && tn.contains(q)) {
+                score += if (q.length == 1) 4 else 8
+                if (reasons.size < 3) reasons += item.tags[i]
+            }
+        }
+        // 4) 类目命中：搜「猫」「狗」「熊猫」「打工人」
+        if (catN.isNotEmpty() && (q.contains(catN) || (catN.length >= 2 && catN.contains(q)))) {
+            score += 8
+            if (reasons.size < 3) reasons += item.cat
+        }
+        // 5) 意图：标签对齐 + 近义词扩展（每个意图最多算 3 个近义词，避免一个意图刷满整屏）
+        for (c in cues) {
+            if (item.tags.any { it == c.name }) {
+                score += 7
+                if (reasons.size < 3) reasons += c.name
+            }
+            var used = 0
+            for (k in c.expand) {
+                if (used >= 3) break
+                var hit = false
+                if (titleN.contains(k)) {
+                    score += 4 + minOf(k.length, 6) // 越具体（越长）的词越值钱：「哈哈」比「笑」更像在大笑
+                    hit = true
+                }
+                if (tagN.any { it.contains(k) }) {
+                    score += 4
+                    hit = true
+                }
+                if (catN.contains(k)) {
+                    score += 2
+                    hit = true
+                }
+                if (hit) {
+                    used++
+                    if (reasons.size < 3) reasons += k
+                }
+            }
+        }
+        return score to reasons.take(2).toList()
     }
 }
 
 /**
  * 表情包仓库：读 assets 索引 + 图片缓存 + 上传字节读取。
- * 单例，首次用 Context 初始化；图片只在第一次用到时解码，LRU 缓存 16MB。
+ * 单例，首次用 Context 初始化；图片只在第一次用到时解码，LRU 缓存 24MB。
  */
 class StickerHub private constructor(private val app: Context) {
 
@@ -248,7 +248,9 @@ class StickerHub private constructor(private val app: Context) {
         }.getOrDefault(emptyList())
     }
 
-    private val cache = object : LruCache<String, Bitmap>(16 * 1024) {
+    private val byIdMap: Map<String, HotSticker> by lazy { hot.associateBy { it.id } }
+
+    private val cache = object : LruCache<String, Bitmap>(24 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int =
             (value.byteCount / 1024).coerceAtLeast(1)
     }
@@ -270,9 +272,9 @@ class StickerHub private constructor(private val app: Context) {
         app.assets.open(path).use { it.readBytes() }
     }.getOrNull()
 
-    fun search(query: String): List<StickerHit> = StickerSearch.search(query, hot)
+    fun search(query: String, limit: Int = 300): List<StickerHit> = StickerSearch.search(query, hot, limit)
 
-    fun byId(id: String): HotSticker? = hot.firstOrNull { it.id == id }
+    fun byId(id: String): HotSticker? = byIdMap[id]
 
     companion object {
         @Volatile

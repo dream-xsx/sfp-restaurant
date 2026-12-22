@@ -439,9 +439,10 @@ fun AppField(
     enabled: Boolean = true,
     keyboard: androidx.compose.ui.text.input.KeyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
     textSize: Int = 16,
+    interaction: androidx.compose.foundation.interaction.MutableInteractionSource? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
-    val focus = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focus = interaction ?: remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focused by focus.collectIsFocusedAsState()
     androidx.compose.foundation.text.BasicTextField(
         value = value,
