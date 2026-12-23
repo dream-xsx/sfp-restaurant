@@ -165,6 +165,11 @@ object StickerSearch {
             score += 14
             reasons += "标题"
         }
+        // 1b) 标题/类目正好就是整个查询（搜「线条小狗」「熊猫头」「猫猫」时本类目必须排最前）
+        if (titleN == q || catN == q) {
+            score += 36
+            if (catN == q && reasons.size < 3) reasons += item.cat
+        }
         // 2) 二元组重叠：整句输入（如「今天累死了不想上班」）也能捞到相关标题
         if (q.length >= 2) {
             var hit = 0
@@ -294,7 +299,8 @@ class StickerHub private constructor(private val app: Context) {
         if (rec.file.isNotBlank() && f.isFile) FavSticker(rec.id, rec.label, f.absolutePath, rec.key) else null
     }
 
-    fun search(query: String, limit: Int = 300): List<StickerHit> = StickerSearch.search(query, hot, limit)
+    fun search(query: String, limit: Int = 300, items: List<HotSticker> = hot): List<StickerHit> =
+        StickerSearch.search(query, items, limit)
 
     fun byId(id: String): HotSticker? = byIdMap[id]
 

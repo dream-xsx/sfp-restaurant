@@ -1,10 +1,12 @@
 package com.cheffoodie.app.ui
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,9 +17,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -28,6 +32,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,10 +61,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.cheffoodie.app.AppViewModel
 import com.cheffoodie.app.data.DiyTemplate
 import com.cheffoodie.app.data.FavSticker
 import com.cheffoodie.app.data.HotSticker
+import com.cheffoodie.app.data.OnlineHit
+import com.cheffoodie.app.data.OnlineStickers
 import com.cheffoodie.app.data.StickerHit
 import com.cheffoodie.app.data.StickerHub
 import com.cheffoodie.app.data.StickerMaker
@@ -200,7 +209,7 @@ private fun StickerSearchPane(vm: AppViewModel, onClose: () -> Unit) {
                 Spacer(Modifier.width(6.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) {
-                        Text("搜表情 · 或输入一句话合成，如：贱贱、摸鱼、熊猫头", fontSize = 12.sp, color = Tokens.InkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("搜表情 / 在线搜 · 或输入一句话合成，如：贱贱、熊猫头", fontSize = 12.sp, color = Tokens.InkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     BasicTextField(
                         value = query,
@@ -295,18 +304,29 @@ private fun RealResults(
 ) {
     val ctx = LocalContext.current
     val searching = query.isNotBlank()
+    var onlineMode by remember(query) { mutableStateOf(false) }
+    var showHidden by remember { mutableStateOf(false) }
+
+    // 联网搜在线表情库（独立视图，可随时返回本地结果）
+    if (searching && onlineMode) {
+        OnlineSearchPane(vm = vm, query = query, gallerySave = gallerySave, onBack = { onlineMode = false })
+        return
+    }
 
     if (!searching) {
         var all by remember { mutableStateOf<List<HotSticker>>(emptyList()) }
         LaunchedEffect(Unit) {
             if (all.isEmpty()) all = withContext(Dispatchers.IO) { hub.hot }
         }
-        val list = all
-        if (list.isEmpty()) {
+        if (all.isEmpty()) {
             LoadingBox("正在整理表情库…")
             return
         }
+        // 用户隐藏过的单张 / 整类不再出现
+        val list = all.filter { !vm.isStickerHidden(it) }
         val total = list.size
+        val hiddenN = vm.hiddenStickerIds.size
+        val hiddenC = vm.hiddenStickerCats.size
         var page by remember { mutableStateOf(1) }
         val shown = minOf(total, page * PAGE)
         val gridState = rememberLazyGridState()
@@ -320,8 +340,8 @@ private fun RealResults(
         LaunchedEffect(nearBottom, page, total) {
             if (nearBottom && shown < total) page++
         }
-        // 最近用过：发完一张要刷新这里
-        val recent = vm.recentStickers.mapNotNull { hub.byId(it) }
+        // 最近用过：发完一张要刷新这里；被隐藏的也不显示
+        val recent = vm.recentStickers.mapNotNull { hub.byId(it) }.filter { !vm.isStickerHidden(it) }
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
             state = gridState,
@@ -330,6 +350,11 @@ private fun RealResults(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (hiddenN > 0 || hiddenC > 0) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "hidden-entry") {
+                    HiddenEntryBar(hiddenN, hiddenC) { showHidden = true }
+                }
+            }
             if (recent.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "recent") { RecentStrip(vm, recent) }
             }
@@ -339,7 +364,7 @@ private fun RealResults(
                     Spacer(Modifier.width(4.dp))
                     Text("网络热门表情包", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
                     Spacer(Modifier.width(6.dp))
-                    Text("$total 张 · 点图发 · ♥ 收藏 · ↓ 存相册", fontSize = 10.sp, color = Tokens.InkFaint, maxLines = 1)
+                    Text("$total 张 · 点图发 · 长按可隐藏", fontSize = 10.sp, color = Tokens.InkFaint, maxLines = 1)
                 }
             }
             items(shown, key = { list[it].id }) { i ->
@@ -347,16 +372,18 @@ private fun RealResults(
             }
             item(span = { GridItemSpan(maxLineSpan) }, key = "hot-footer") {
                 if (shown < total) FooterHint("继续下滑，自动加载更多（$shown/$total）")
-                else FooterHint("已加载全部 $total 张表情 · 也可以在搜索框输入一句话合成")
+                else FooterHint("已加载全部 $total 张表情 · 长按表情可隐藏 · 也可以在搜索框输入一句话合成")
             }
         }
+        if (showHidden) HiddenManagerDialog(vm) { showHidden = false }
         return
     }
 
-    // 搜索：异步算分，避免在输入时卡主线程
-    var hits by remember(query) { mutableStateOf<List<StickerHit>?>(null) }
-    LaunchedEffect(query) {
-        hits = withContext(Dispatchers.Default) { hub.search(query, 300) }
+    // 搜索：异步算分，避免在输入时卡主线程；隐藏过的单张 / 整类不参与
+    var hits by remember(query, vm.hiddenStickerIds, vm.hiddenStickerCats) { mutableStateOf<List<StickerHit>?>(null) }
+    LaunchedEffect(query, vm.hiddenStickerIds, vm.hiddenStickerCats) {
+        val visible = hub.hot.filter { !vm.isStickerHidden(it) }
+        hits = withContext(Dispatchers.Default) { hub.search(query, 300, visible) }
     }
     val h = hits
     if (h == null) {
@@ -374,25 +401,37 @@ private fun RealResults(
             Spacer(Modifier.height(4.dp))
             Text("换个更常见的说法，或者用这句话合成一张专属的", fontSize = 11.sp, color = Tokens.InkFaint, textAlign = TextAlign.Center)
             Spacer(Modifier.height(10.dp))
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(Tokens.RPill))
-                    .background(Tokens.Tomato)
-                    .clickable { onSynthesize() }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                GlyphIcon(Glyph.Sparkle, Color.White, size = 13.dp)
-                Spacer(Modifier.width(5.dp))
-                Text("用「$query」合成表情", fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(Tokens.RPill))
+                        .background(Tokens.Tomato)
+                        .clickable { onSynthesize() }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        GlyphIcon(Glyph.Sparkle, Color.White, size = 13.dp)
+                        Spacer(Modifier.width(5.dp))
+                        Text("用「$query」合成表情", fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                }
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(Tokens.RPill))
+                        .background(Tokens.GreenSoft)
+                        .clickable { onlineMode = true }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text("在线搜「$query」", fontSize = 12.sp, color = Tokens.Green, fontWeight = FontWeight.Bold, maxLines = 1) }
             }
         }
         return
     }
-    var page by remember(query) { mutableStateOf(1) }
+    var page by remember(query, vm.hiddenStickerIds, vm.hiddenStickerCats) { mutableStateOf(1) }
     val shown = minOf(h.size, page * PAGE)
     val gridState = rememberLazyGridState()
-    LaunchedEffect(query) { gridState.scrollToItem(0) }
+    LaunchedEffect(query, vm.hiddenStickerIds, vm.hiddenStickerCats) { gridState.scrollToItem(0) }
     val nearBottom by remember {
         derivedStateOf {
             val info = gridState.layoutInfo
@@ -412,12 +451,16 @@ private fun RealResults(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "result-header") {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
                 GlyphIcon(Glyph.Sparkle, Tokens.Green, size = 13.dp)
                 Spacer(Modifier.width(4.dp))
                 Text("为你匹配「$query」", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
                 Spacer(Modifier.width(6.dp))
-                Text("${h.size} 张 · 按相关度排序", fontSize = 10.sp, color = Tokens.InkFaint, maxLines = 1)
+                Text("${h.size} 张 · 按相关度排序", fontSize = 10.sp, color = Tokens.InkFaint, maxLines = 1, modifier = Modifier.weight(1f))
+                Box(
+                    Modifier.clip(RoundedCornerShape(Tokens.RPill)).background(Tokens.GreenSoft)
+                        .clickable { onlineMode = true }.padding(horizontal = 9.dp, vertical = 4.dp)
+                ) { Text("在线搜 ›", fontSize = 10.sp, color = Tokens.Green, fontWeight = FontWeight.Bold) }
             }
         }
         items(shown, key = { h[it].sticker.id }) { i ->
@@ -468,6 +511,7 @@ private fun RecentStrip(vm: AppViewModel, recent: List<HotSticker>) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HotCard(
     vm: AppViewModel,
@@ -479,14 +523,19 @@ private fun HotCard(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val fav = vm.isFavorite("hot:${s.id}")
+    var menu by remember { mutableStateOf(false) }
+    Box {
     Column(
         Modifier
             .clip(RoundedCornerShape(14.dp))
             .background(Tokens.SurfaceWarm)
-            .clickable {
-                vm.markStickerUsed(s.id)
-                vm.sendStickerAsset(s.assetPath, s.title)
-            }
+            .combinedClickable(
+                onClick = {
+                    vm.markStickerUsed(s.id)
+                    vm.sendStickerAsset(s.assetPath, s.title)
+                },
+                onLongClick = { menu = true }
+            )
             .padding(5.dp)
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.06f), contentAlignment = Alignment.Center) {
@@ -536,6 +585,18 @@ private fun HotCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp, bottom = 1.dp)
         )
+    }
+    // 长按：用户自己把这张 / 这一类从表情库隐藏掉，可随时恢复
+    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        DropdownMenuItem(
+            text = { Text("不显示这张", fontSize = 12.sp, color = Tokens.Ink) },
+            onClick = { menu = false; vm.hideSticker(s) }
+        )
+        DropdownMenuItem(
+            text = { Text("不显示「${s.cat}」整类", fontSize = 12.sp, color = Tokens.Ink) },
+            onClick = { menu = false; vm.hideStickerCategory(s.cat) }
+        )
+    }
     }
 }
 
@@ -601,7 +662,7 @@ private fun SynthResults(
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
             Text("输入一句话，自动匹配模板合成表情", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
             Spacer(Modifier.height(4.dp))
-            Text("模板很多：卡片 / 气泡 / 印章 / 小票 / 弹窗 / emoji / 熊猫头 / 举牌 / 龙图… 往下滑会一直加载更多，点选一张再发送。", fontSize = 11.sp, color = Tokens.InkFaint, lineHeight = 16.sp)
+            Text("模板都是「表情图 + 文字」：熊猫头、猫猫、狗狗、仓鼠、贱贱鱼等表情底图，配顶底 / 居中大字 / 黄字红边 / 黑底字幕；还有举牌、龙图等图片模板。往下滑会一直加载更多，点选一张再发送。", fontSize = 11.sp, color = Tokens.InkFaint, lineHeight = 16.sp)
             Spacer(Modifier.height(10.dp))
             Text("不知道写什么？点一个试试：", fontSize = 11.sp, color = Tokens.InkSoft, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(6.dp))
@@ -826,7 +887,13 @@ private fun FavResults(
     gallerySave: (ByteArray, String, String) -> Unit,
     onGoTab: (Int) -> Unit
 ) {
-    val favs = vm.favoriteStickers
+    val ctx = LocalContext.current
+    val hub = remember { StickerHub.get(ctx) }
+    // 被用户隐藏的热门表情，即使在收藏里也不再显示（恢复后自动回来）
+    val favs = vm.favoriteStickers.filter { f ->
+        if (!f.key.startsWith("hot:")) true
+        else hub.byId(f.id)?.let { !vm.isStickerHidden(it) } ?: true
+    }
     if (favs.isEmpty()) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = 26.dp),
@@ -859,7 +926,6 @@ private fun FavResults(
         }
         return
     }
-    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
@@ -917,6 +983,275 @@ private fun FavResults(
                     modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp, bottom = 1.dp)
                 )
             }
+        }
+    }
+}
+
+
+// ---------- 用户自己隐藏表情：入口条 + 管理弹窗 ----------
+
+@Composable
+private fun HiddenEntryBar(hiddenIds: Int, hiddenCats: Int, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Tokens.SurfaceWarm)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("已隐藏", fontSize = 11.sp, color = Tokens.InkSoft, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(6.dp))
+        val desc = buildString {
+            if (hiddenIds > 0) append("$hiddenIds 张")
+            if (hiddenIds > 0 && hiddenCats > 0) append(" · ")
+            if (hiddenCats > 0) append("$hiddenCats 类")
+        }
+        Text(desc, fontSize = 11.sp, color = Tokens.InkFaint)
+        Spacer(Modifier.weight(1f))
+        Text("管理 / 恢复 ›", fontSize = 11.sp, color = Tokens.Tomato, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun HiddenManagerDialog(vm: AppViewModel, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val hub = remember { StickerHub.get(ctx) }
+    val cats = vm.hiddenStickerCats.toList()
+    val singles = vm.hiddenStickerIds.mapNotNull { hub.byId(it) }.filter { it.cat !in vm.hiddenStickerCats }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.White)
+                .padding(14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("已隐藏的表情", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink, modifier = Modifier.weight(1f))
+                if (cats.isNotEmpty() || singles.isNotEmpty()) {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(Tokens.RPill)).background(Tokens.GreenSoft)
+                            .clickable { vm.unhideAllStickers() }.padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) { Text("全部恢复", fontSize = 11.sp, color = Tokens.Green, fontWeight = FontWeight.SemiBold) }
+                    Spacer(Modifier.width(6.dp))
+                }
+                Box(
+                    Modifier.size(26.dp).clip(CircleShape).clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) { GlyphIcon(Glyph.Close, Tokens.InkFaint, size = 10.dp) }
+            }
+            Spacer(Modifier.height(8.dp))
+            if (cats.isEmpty() && singles.isEmpty()) {
+                Text("现在没有隐藏的表情", fontSize = 12.sp, color = Tokens.InkFaint)
+            } else {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
+                    items(cats.size, key = { "hcat-" + cats[it] }) { i ->
+                        val cat = cats[i]
+                        HiddenRow("分类 · $cat", "恢复整类") { vm.unhideStickerCategory(cat) }
+                    }
+                    items(singles.size, key = { "hid-" + singles[it].id }) { i ->
+                        val st = singles[i]
+                        HiddenRow("${st.title}（${st.cat}）", "恢复") { vm.unhideSticker(st.id) }
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "隐藏后，这张 / 这类表情不会再出现在全部表情、搜索结果、最近使用和收藏里；随时可以在这里恢复。",
+                fontSize = 10.sp, color = Tokens.InkFaint, lineHeight = 14.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun HiddenRow(label: String, action: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label, fontSize = 12.sp, color = Tokens.InkSoft, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(8.dp))
+        Box(
+            Modifier.clip(RoundedCornerShape(Tokens.RPill)).background(Tokens.SurfaceWarm)
+                .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp)
+        ) { Text(action, fontSize = 10.5.sp, color = Tokens.Green, fontWeight = FontWeight.SemiBold) }
+    }
+}
+
+// ---------- 在线搜索表情包（meme.smyhub.com）----------
+
+@Composable
+private fun OnlineSearchPane(
+    vm: AppViewModel,
+    query: String,
+    gallerySave: (ByteArray, String, String) -> Unit,
+    onBack: () -> Unit
+) {
+    val ctx = LocalContext.current
+    var loading by remember(query) { mutableStateOf(true) }
+    var failed by remember(query) { mutableStateOf(false) }
+    var hits by remember(query) { mutableStateOf<List<OnlineHit>>(emptyList()) }
+    var reload by remember(query) { mutableStateOf(0) }
+    LaunchedEffect(query, reload) {
+        loading = true
+        failed = false
+        val res = withContext(Dispatchers.IO) { OnlineStickers.search(ctx, query) }
+        res.onSuccess { hits = it; failed = false }.onFailure { failed = true }
+        loading = false
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.clip(RoundedCornerShape(Tokens.RPill)).background(Tokens.SurfaceWarm)
+                    .clickable(onClick = onBack).padding(horizontal = 10.dp, vertical = 5.dp)
+            ) { Text("‹ 返回本地结果", fontSize = 11.sp, color = Tokens.InkSoft, fontWeight = FontWeight.Medium) }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "在线搜「$query」" + if (!loading && !failed) " · ${hits.size} 张" else "",
+                fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+            )
+        }
+        when {
+            loading -> LoadingBox("正在联网搜索在线表情…")
+            failed -> Column(
+                Modifier.fillMaxWidth().padding(top = 28.dp, start = 24.dp, end = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("在线图库暂时连不上", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Tokens.InkSoft)
+                Spacer(Modifier.height(4.dp))
+                Text("检查一下网络后再试；本地表情和搜索不受影响", fontSize = 11.sp, color = Tokens.InkFaint, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    Modifier.clip(RoundedCornerShape(Tokens.RPill)).background(Tokens.Tomato)
+                        .clickable { reload++ }.padding(horizontal = 14.dp, vertical = 7.dp)
+                ) { Text("重试", fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.SemiBold) }
+            }
+            hits.isEmpty() -> Column(
+                Modifier.fillMaxWidth().padding(top = 28.dp, start = 24.dp, end = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("在线图库没有找到「$query」", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Tokens.InkSoft)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "在线图库按分类收录（猫猫、狗狗、熊猫头、滑稽、打工人、程序员…），换个更常见的词试试",
+                    fontSize = 11.sp, color = Tokens.InkFaint, textAlign = TextAlign.Center, lineHeight = 15.sp
+                )
+            }
+            else -> {
+                var page by remember(query) { mutableStateOf(1) }
+                val shown = minOf(hits.size, page * PAGE)
+                val gridState = rememberLazyGridState()
+                val nearBottom by remember {
+                    derivedStateOf {
+                        val info = gridState.layoutInfo
+                        val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+                        info.totalItemsCount > 0 && last >= info.totalItemsCount - 8
+                    }
+                }
+                LaunchedEffect(nearBottom, page, hits.size) {
+                    if (nearBottom && shown < hits.size) page++
+                }
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    state = gridState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "online-header") {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                            GlyphIcon(Glyph.Search, Tokens.Green, size = 12.dp)
+                            Spacer(Modifier.width(4.dp))
+                            Text("在线表情 · 萌芽图库", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
+                            Spacer(Modifier.width(6.dp))
+                            Text("${hits.size} 张 · 点图发 · 需联网下载", fontSize = 10.sp, color = Tokens.InkFaint, maxLines = 1)
+                        }
+                    }
+                    items(shown, key = { "on-" + hits[it].item.path }) { i ->
+                        OnlineCard(vm = vm, hit = hits[i], gallerySave = gallerySave)
+                    }
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "online-footer") {
+                        if (shown < hits.size) FooterHint("继续下滑，自动加载更多（$shown/${hits.size}）")
+                        else FooterHint("已加载全部 ${hits.size} 张在线表情 · 点 ♡ 收藏后离线也能在「收藏」里发")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnlineCard(
+    vm: AppViewModel,
+    hit: OnlineHit,
+    gallerySave: (ByteArray, String, String) -> Unit
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val fav = vm.isFavorite("online:${hit.item.path}")
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Tokens.SurfaceWarm)
+            .clickable { vm.sendOnlineSticker(hit) }
+            .padding(5.dp)
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.06f), contentAlignment = Alignment.Center) {
+            OnlineThumb(hit.item.url, Modifier.fillMaxSize())
+            Box(
+                Modifier.align(Alignment.TopStart).clip(RoundedCornerShape(Tokens.RPill))
+                    .background(Color.White.copy(alpha = 0.88f)).padding(horizontal = 5.dp, vertical = 2.dp)
+            ) { Text("在线", fontSize = 8.5.sp, color = Tokens.Green, fontWeight = FontWeight.SemiBold) }
+            CardAction(
+                text = if (fav) "♥" else "♡",
+                tint = if (fav) Tokens.Tomato else Tokens.InkSoft,
+                modifier = Modifier.align(Alignment.TopEnd)
+            ) { vm.toggleOnlineFavorite(hit) }
+            CardAction(
+                text = "↓",
+                tint = Tokens.InkSoft,
+                modifier = Modifier.align(Alignment.BottomEnd)
+            ) {
+                scope.launch {
+                    val bytes = withContext(Dispatchers.IO) { OnlineStickers.imageBytes(ctx, hit.item.url) }
+                    if (bytes == null || bytes.isEmpty()) vm.notifySaved(false)
+                    else gallerySave(bytes, "在线·${hit.cat}", StickerSaver.mimeOfBytes(bytes))
+                }
+            }
+        }
+        Text(
+            hit.cat,
+            fontSize = 9.5.sp,
+            color = Tokens.InkSoft,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp, bottom = 1.dp)
+        )
+    }
+}
+
+@Composable
+private fun OnlineThumb(url: String, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val bmp by produceState<Bitmap?>(initialValue = OnlineStickers.peek(url), url) {
+        if (value == null) {
+            value = withContext(Dispatchers.IO) { OnlineStickers.bitmap(ctx, url) }
+        }
+    }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        val b = bmp
+        if (b != null) {
+            Image(bitmap = b.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        } else {
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(9.dp)).background(Tokens.SurfaceDeep))
         }
     }
 }

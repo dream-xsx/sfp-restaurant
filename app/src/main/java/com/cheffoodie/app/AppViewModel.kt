@@ -20,6 +20,9 @@ import com.cheffoodie.app.data.CookState
 import com.cheffoodie.app.data.Dish
 import com.cheffoodie.app.data.DiyTemplate
 import com.cheffoodie.app.data.FavSticker
+import com.cheffoodie.app.data.HotSticker
+import com.cheffoodie.app.data.OnlineHit
+import com.cheffoodie.app.data.OnlineStickers
 import com.cheffoodie.app.data.Ingredient
 import com.cheffoodie.app.data.Kitchen
 import com.cheffoodie.app.data.KitchenState
@@ -86,6 +89,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 收藏夹列表（新收藏的在前）。路径可能是 assets，也可能是私有目录文件；须在 init 前声明（init 里会 refresh） */
     var favoriteStickers by mutableStateOf<List<FavSticker>>(emptyList())
+        private set
+
+    /** 用户手动隐藏的单张 id / 整类名：网格、搜索、最近使用、收藏都会跳过，可在「已隐藏」里恢复 */
+    var hiddenStickerIds by mutableStateOf<Set<String>>(emptySet())
+        private set
+    var hiddenStickerCats by mutableStateOf<Set<String>>(emptySet())
         private set
 
     var role by mutableStateOf(store.role)
@@ -581,6 +590,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         arcadeBestLevel = store.loadArcadeLevel()
         seedPantryIfEmpty()
         refreshFavorites()
+        refreshHidden()
         startPolling()
     }
 
@@ -1515,6 +1525,90 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (id.isBlank()) return
         store.pushRecentSticker(id)
         recentStickers = store.loadRecentStickers()
+    }
+
+    // —— 用户自己隐藏表情：单张 / 整类，存在本地，可逐个或一键恢复 ——
+
+    private fun refreshHidden() {
+        val (ids, cats) = store.loadHiddenStickers()
+        hiddenStickerIds = ids
+        hiddenStickerCats = cats
+    }
+
+    fun isStickerHidden(s: HotSticker): Boolean = s.id in hiddenStickerIds || s.cat in hiddenStickerCats
+
+    fun hideSticker(s: HotSticker) {
+        if (s.id in hiddenStickerIds) return
+        store.saveHiddenStickers(hiddenStickerIds + s.id, hiddenStickerCats)
+        refreshHidden()
+        showBanner(Banner(++bannerSeq, "已隐藏这张表情", "「${s.title}」不会再出现，可在「已隐藏」里恢复", Tokens.InkSoft, Glyph.Close))
+    }
+
+    fun hideStickerCategory(cat: String) {
+        if (cat.isBlank() || cat in hiddenStickerCats) return
+        val n = StickerHub.get(getApplication()).hot.count { it.cat == cat }
+        store.saveHiddenStickers(hiddenStickerIds, hiddenStickerCats + cat)
+        refreshHidden()
+        showBanner(Banner(++bannerSeq, "已隐藏「$cat」整类", "这类 $n 张表情都不会再出现，可在「已隐藏」里恢复", Tokens.InkSoft, Glyph.Close))
+    }
+
+    fun unhideSticker(id: String) {
+        store.saveHiddenStickers(hiddenStickerIds - id, hiddenStickerCats)
+        refreshHidden()
+    }
+
+    fun unhideStickerCategory(cat: String) {
+        store.saveHiddenStickers(hiddenStickerIds, hiddenStickerCats - cat)
+        refreshHidden()
+    }
+
+    fun unhideAllStickers() {
+        store.saveHiddenStickers(emptySet(), emptySet())
+        refreshHidden()
+    }
+
+    // —— 在线搜索（meme.smyhub.com）：点图发送 / 收藏到本地 / 存相册 ——
+
+    /** 在线表情点图发送：先联网下载字节，再走表情包加密图片通道 */
+    fun sendOnlineSticker(hit: OnlineHit) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            val bytes = withContext(kotlinx.coroutines.Dispatchers.IO) { OnlineStickers.imageBytes(ctx, hit.item.url) }
+            if (bytes == null || bytes.isEmpty()) {
+                showBanner(Banner(++bannerSeq, "在线表情没下载下来", "检查网络后再试一次", Tokens.Red, Glyph.Close))
+                return@launch
+            }
+            sendStickerImage(bytes, "在线·${hit.cat}".take(24))
+        }
+    }
+
+    /** 在线表情收藏：首次收藏把图片下到私有目录，之后离线也能在「收藏」里直接发 */
+    fun toggleOnlineFavorite(hit: OnlineHit) {
+        val key = "online:${hit.item.path}"
+        if (favoriteStickers.any { it.key == key }) {
+            removeFavorite(key)
+            return
+        }
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            val bytes = withContext(kotlinx.coroutines.Dispatchers.IO) { OnlineStickers.imageBytes(ctx, hit.item.url) }
+            if (bytes == null || bytes.isEmpty()) {
+                showBanner(Banner(++bannerSeq, "收藏失败", "在线表情没下载下来，检查网络后再试", Tokens.Red, Glyph.Close))
+                return@launch
+            }
+            val ext = when (StickerSaver.mimeOfBytes(bytes)) {
+                "image/png" -> "png"
+                "image/webp" -> "webp"
+                else -> "jpg"
+            }
+            val rec = store.addFileFavorite(key, "在线·${hit.cat}", bytes, ext)
+            refreshFavorites()
+            if (rec != null) {
+                showBanner(Banner(++bannerSeq, "已收藏这张在线表情", "下次在「收藏」里点一下就能发，离线也有", Tokens.Tomato, Glyph.Star))
+            } else {
+                showBanner(Banner(++bannerSeq, "收藏失败", "本机存储写不进去，检查一下空间", Tokens.Red, Glyph.Close))
+            }
+        }
     }
 
     // —— 表情收藏夹：热门库 / DIY 合成 / 聊天里的表情包都能收，下次在面板「收藏」里直接用 ——

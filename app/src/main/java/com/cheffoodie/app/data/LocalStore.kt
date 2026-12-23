@@ -167,6 +167,26 @@ class LocalStore(private val ctx: Context) {
         return next
     }
 
+    // ---------- 用户手动隐藏（单张 / 整类）：不再出现在网格、搜索、最近使用和收藏里 ----------
+
+    fun loadHiddenStickers(): Pair<Set<String>, Set<String>> = runCatching {
+        val raw = prefs.getString("hidden_stickers_v1", "") ?: ""
+        if (raw.isBlank()) return@runCatching emptySet<String>() to emptySet()
+        val o = JSONObject(raw)
+        val ids = o.optJSONArray("ids")
+        val cats = o.optJSONArray("cats")
+        val s1 = if (ids == null) emptySet() else (0 until ids.length()).map { ids.optString(it) }.filter { it.isNotBlank() }.toSet()
+        val s2 = if (cats == null) emptySet() else (0 until cats.length()).map { cats.optString(it) }.filter { it.isNotBlank() }.toSet()
+        s1 to s2
+    }.getOrDefault(emptySet<String>() to emptySet())
+
+    fun saveHiddenStickers(ids: Set<String>, cats: Set<String>) {
+        val o = JSONObject()
+        o.put("ids", JSONArray(ids.toList()))
+        o.put("cats", JSONArray(cats.toList()))
+        prefs.edit().putString("hidden_stickers_v1", o.toString()).apply()
+    }
+
     /** 菜品照片上传云端：依赖开发模式，默认关闭 */
     var cloudPhotos: Boolean
         get() = prefs.getBoolean("cloud_photos", false)
