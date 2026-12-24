@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_d961b1fca9003a262ba5",
+  "name": "沙雕企鹅·¿",
+  "baseImage": "templates/img/cqbq_d961b1fca9003a262ba5.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "沙雕企鹅",
+    "企鹅",
+    "沙雕",
+    "呆萌"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "d961b1fca9003a262ba5",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/a29ddb4765e70ad97dbdd25760f2f699b5d7aed25c19f9b261d8a9bc16eb57df.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

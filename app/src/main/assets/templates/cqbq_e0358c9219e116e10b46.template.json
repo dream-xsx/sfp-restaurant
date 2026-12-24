@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_e0358c9219e116e10b46",
+  "name": "沙雕企鹅·Penguin",
+  "baseImage": "templates/img/cqbq_e0358c9219e116e10b46.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "沙雕企鹅",
+    "企鹅",
+    "沙雕",
+    "呆萌"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "e0358c9219e116e10b46",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/daecf54966d7fa378b604a3d3ada5df93c590fa6f41d5ecf3bd8576bef5ea41d.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

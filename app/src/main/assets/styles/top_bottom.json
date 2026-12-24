@@ -1,0 +1,12 @@
+{
+  "id": "top_bottom",
+  "name": "经典上下字幕",
+  "fill": "#FFFFFF",
+  "stroke": "#000000",
+  "strokeWidth": 0.16,
+  "bold": true,
+  "fontScale": 1.0,
+  "lineSpacing": 1.15,
+  "maxLines": 2,
+  "align": "center"
+}

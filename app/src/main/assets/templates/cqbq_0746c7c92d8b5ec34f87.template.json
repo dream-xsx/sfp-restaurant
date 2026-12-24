@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_0746c7c92d8b5ec34f87",
+  "name": "程序员·程序员00015-真",
+  "baseImage": "templates/img/cqbq_0746c7c92d8b5ec34f87.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "程序员",
+    "代码",
+    "打工人",
+    "加班"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "0746c7c92d8b5ec34f87",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/23666399470b5c4b4306c2365e64f89bd162ca8a4d98b16d7c4f99ec70ecc747.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

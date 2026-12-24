@@ -33,8 +33,8 @@ android {
         applicationId = "com.cheffoodie.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 35
-        versionName = "3.6"
+        versionCode = 36
+        versionName = "3.7"
 
         // 自己的云端厨房地址（含分享码），留空则安装后在设置里手填
         buildConfigField("String", "DEFAULT_SERVER", kotlinString(cloudServer))
@@ -103,4 +103,6 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    // 仅单元测试用（引擎核心是纯 Kotlin，不依赖 Android），不进入 APK
+    testImplementation("junit:junit:4.12")
 }

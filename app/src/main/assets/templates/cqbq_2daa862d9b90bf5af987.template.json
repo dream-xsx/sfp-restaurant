@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_2daa862d9b90bf5af987",
+  "name": "表情符号·Emoji00117",
+  "baseImage": "templates/img/cqbq_2daa862d9b90bf5af987.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "表情符号",
+    "表情",
+    "emoji",
+    "符号"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "2daa862d9b90bf5af987",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/be97a6b015a83bc2d686fb2ed1c9d77e40a8e0c656ee4702da7998c4d8d4c433.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

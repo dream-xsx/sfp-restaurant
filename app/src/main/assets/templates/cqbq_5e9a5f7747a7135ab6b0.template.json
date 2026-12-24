@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_5e9a5f7747a7135ab6b0",
+  "name": "打电话·打电话00014-挂",
+  "baseImage": "templates/img/cqbq_5e9a5f7747a7135ab6b0.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "打电话",
+    "喂",
+    "联系"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "5e9a5f7747a7135ab6b0",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/54dce9627cec3a15b35654f634d45051cae632eed2de4e8045f0977f40d7d97d.png",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

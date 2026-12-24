@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_c3d27c5ca6acc1234016",
+  "name": "打电话·打电话00017-没",
+  "baseImage": "templates/img/cqbq_c3d27c5ca6acc1234016.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "打电话",
+    "喂",
+    "联系"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "c3d27c5ca6acc1234016",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/d5ded2a56526f7255ca454b9fd60e9938241b6da47c82c374baf10cad583e2e6.png",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

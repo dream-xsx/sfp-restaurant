@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_204db4cd0743d6c09a2b",
+  "name": "白色小人·WhiteVilla",
+  "baseImage": "templates/img/cqbq_204db4cd0743d6c09a2b.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "白色小人",
+    "沙雕",
+    "搞笑",
+    "无语"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "204db4cd0743d6c09a2b",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/b16bb1e494d903b6dc81a14ee17c5073737c8350ac02c17f1af9dca8eb4ba29e.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

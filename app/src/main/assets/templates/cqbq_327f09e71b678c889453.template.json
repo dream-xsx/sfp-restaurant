@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_327f09e71b678c889453",
+  "name": "可爱的女孩纸·可爱的女孩纸0011",
+  "baseImage": "templates/img/cqbq_327f09e71b678c889453.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "可爱的女孩纸",
+    "女孩",
+    "可爱",
+    "卖萌"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "327f09e71b678c889453",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/26aa7c364976ab1c19badacab6ac13cdbc8d266948f0dbae535079889948790c.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

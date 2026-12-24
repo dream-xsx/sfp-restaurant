@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_509c4485c44a0d3229ba",
+  "name": "打电话·打电话00009-电",
+  "baseImage": "templates/img/cqbq_509c4485c44a0d3229ba.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8387,
+        0.96,
+        0.988
+      ],
+      "maxChars": 28,
+      "defaultStyle": "classic",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "打电话",
+    "喂",
+    "联系"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "509c4485c44a0d3229ba",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/dc84bae2323aa9e0c4c492f5398bd3af352e3a00dbc35eb935f1a2aa5ad8d637.png",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0,
+    "fill": "#FFFFFF"
+  }
+}

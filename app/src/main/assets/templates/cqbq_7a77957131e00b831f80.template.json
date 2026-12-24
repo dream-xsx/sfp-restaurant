@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_7a77957131e00b831f80",
+  "name": "打电话·打电话00013-挂",
+  "baseImage": "templates/img/cqbq_7a77957131e00b831f80.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.012,
+        0.96,
+        0.148
+      ],
+      "maxChars": 28,
+      "defaultStyle": "classic",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "打电话",
+    "喂",
+    "联系"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "7a77957131e00b831f80",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/853746ff47a57cf9f5f02f88cc0df4551c8dfc45c1571751c4e3399a0c1f0a33.png",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0,
+    "fill": "#FFFFFF"
+  }
+}

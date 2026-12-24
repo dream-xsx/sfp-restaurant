@@ -66,6 +66,8 @@ import com.cheffoodie.app.AppViewModel
 import com.cheffoodie.app.data.DiyTemplate
 import com.cheffoodie.app.data.FavSticker
 import com.cheffoodie.app.data.HotSticker
+import com.cheffoodie.app.data.MemeEngine
+import com.cheffoodie.app.data.MemeTemplate
 import com.cheffoodie.app.data.OnlineHit
 import com.cheffoodie.app.data.OnlineStickers
 import com.cheffoodie.app.data.StickerHit
@@ -621,7 +623,26 @@ internal fun StickerThumb(path: String, modifier: Modifier = Modifier) {
     }
 }
 
-// ---------- 合成表情（DIY）：模板很多，往下滑自动加载更多 ----------
+// ---------- 合成表情（DIY）：27 套精选 + 图库模板（按文案关键词匹配） ----------
+
+/** 合成列表里的一项：精选 27 套（StickerMaker）或图库模板（MemeEngine） */
+private sealed interface SynthEntry {
+    val key: String
+    val title: String
+}
+
+private data class SynthCurated(val tpl: DiyTemplate) : SynthEntry {
+    override val key: String get() = "c:" + tpl.id
+    override val title: String get() = tpl.name
+}
+
+private data class SynthLibrary(val tpl: MemeTemplate, val styleId: String? = null) : SynthEntry {
+    override val key: String get() = "l:" + tpl.id
+    override val title: String get() = tpl.displayName
+}
+
+/** 图库模板一次最多追加几张，避免把精选 27 套挤出首屏 */
+private const val SYNTH_LIB_MAX = 12
 
 @Composable
 private fun SynthResults(
@@ -637,7 +658,7 @@ private fun SynthResults(
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
             Text("输入一句话，自动匹配模板合成表情", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
             Spacer(Modifier.height(4.dp))
-            Text("模板都是「表情图 + 文字」：熊猫头、猫猫、狗狗、仓鼠、贱贱鱼等表情底图，配顶底 / 居中大字 / 黑底字幕；还有举牌、龙图等图片模板。每张底图只留一套最合适的样式，共 27 套，点选一张再发送。", fontSize = 11.sp, color = Tokens.InkFaint, lineHeight = 16.sp)
+            Text("模板都是「表情图 + 文字」：熊猫头、猫猫、狗狗、仓鼠、贱贱鱼等表情底图，配顶底 / 居中大字 / 黑底字幕；还有举牌、龙图等图片模板。每张底图只留一套最合适的样式，共 27 套精选；文案命中关键词时，再从图库模板（200+ 套，自动在底部加字幕条）里追加匹配结果，点选一张再发送。", fontSize = 11.sp, color = Tokens.InkFaint, lineHeight = 16.sp)
             Spacer(Modifier.height(10.dp))
             Text("不知道写什么？点一个试试：", fontSize = 11.sp, color = Tokens.InkSoft, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(6.dp))
@@ -666,12 +687,21 @@ private fun SynthResults(
 
     val scope = rememberCoroutineScope()
     val ranked = remember(text) { StickerMaker.rankTemplates(ctx, text) }
-    val total = ranked.size
-    var offset by remember(text) { mutableStateOf(0) }
-    val ordered = remember(ranked, offset) {
-        if (total == 0) ranked else if (offset == 0) ranked else (0 until total).map { ranked[(offset + it) % total] }
+    // 图库模板：按文案关键词从 200+ 套里搜；热门包（hot_pack.json）里的条目会加权排前面
+    val libHits by produceState<List<MemeTemplate>>(initialValue = emptyList(), text) {
+        value = withContext(Dispatchers.Default) {
+            runCatching { MemeEngine.searchMemes(ctx, text, source = "all").take(SYNTH_LIB_MAX) }.getOrDefault(emptyList())
+        }
     }
-    var count by remember(text, offset) { mutableStateOf(minOf(total, DIY_PAGE)) }
+    val combined = remember(ranked, libHits) {
+        ranked.map { SynthCurated(it) } + libHits.map { SynthLibrary(it) }
+    }
+    val total = combined.size
+    var offset by remember(text) { mutableStateOf(0) }
+    val ordered = remember(combined, offset) {
+        if (total == 0) combined else if (offset == 0) combined else (0 until total).map { combined[(offset + it) % total] }
+    }
+    var count by remember(text, offset, total) { mutableStateOf(minOf(total, DIY_PAGE)) }
     var selected by remember(text, offset) { mutableStateOf(-1) }
     var sending by remember { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
@@ -696,20 +726,30 @@ private fun SynthResults(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            items(count, key = { ordered[it].id }) { idx ->
-                val tpl = ordered[idx]
-                SynthTile(
-                    vm = vm,
-                    tpl = tpl,
-                    text = text,
-                    selected = selected == idx,
-                    gallerySave = gallerySave,
-                    onClick = { selected = idx }
-                )
+            items(count, key = { ordered[it].key }) { idx ->
+                when (val entry = ordered[idx]) {
+                    is SynthCurated -> SynthTile(
+                        vm = vm,
+                        tpl = entry.tpl,
+                        text = text,
+                        selected = selected == idx,
+                        gallerySave = gallerySave,
+                        onClick = { selected = idx }
+                    )
+                    is SynthLibrary -> LibrarySynthTile(
+                        vm = vm,
+                        tpl = entry.tpl,
+                        styleId = entry.styleId,
+                        text = text,
+                        selected = selected == idx,
+                        gallerySave = gallerySave,
+                        onClick = { selected = idx }
+                    )
+                }
             }
             item(span = { GridItemSpan(maxLineSpan) }, key = "synth-footer") {
                 if (count < total) FooterHint("继续下滑，自动加载更多模板（$count/$total）")
-                else FooterHint("全部 $total 套模板都在这了 · 长按可收藏 / 保存 · 点「换一批」换个顺序")
+                else FooterHint("全部 $total 套模板都在这了 · 长按可保存 / 收藏 · 点「换一批」换个顺序")
             }
         }
 
@@ -720,7 +760,7 @@ private fun SynthResults(
         ) {
             Text(
                 when {
-                    selected in ordered.indices && selected < count -> "已选：${ordered[selected].name}"
+                    selected in ordered.indices && selected < count -> "已选：${ordered[selected].title}"
                     else -> "点选一张成品再发送 · 共 $total 套模板"
                 },
                 fontSize = 11.sp,
@@ -746,16 +786,19 @@ private fun SynthResults(
                     .clip(RoundedCornerShape(Tokens.RPill))
                     .background(if (canSend) Tokens.Tomato else Tokens.SurfaceDeep)
                     .clickable(enabled = canSend) {
-                        val tpl = ordered.getOrNull(selected) ?: return@clickable
+                        val entry = ordered.getOrNull(selected) ?: return@clickable
                         selected = -1
                         sending = true
                         scope.launch {
                             val bytes = withContext(Dispatchers.Default) {
-                                StickerMaker.render(ctx, tpl, text)?.jpeg
+                                when (entry) {
+                                    is SynthCurated -> StickerMaker.render(ctx, entry.tpl, text)?.jpeg
+                                    is SynthLibrary -> MemeEngine.renderText(ctx, entry.tpl, text, entry.styleId)?.png
+                                }
                             }
                             sending = false
                             if (bytes != null) {
-                                vm.sendStickerImage(bytes, tpl.name)
+                                vm.sendStickerImage(bytes, entry.title)
                                 onClose()
                             } else {
                                 selected = -1
@@ -846,6 +889,79 @@ private fun SynthTile(
                         val res = withContext(Dispatchers.Default) { StickerMaker.render(ctx, tpl, text) }
                         if (res == null) vm.notifySaved(false)
                         else gallerySave(res.jpeg, "${tpl.name}_${text.take(10)}", "image/jpeg")
+                    }
+                }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LibrarySynthTile(
+    vm: AppViewModel,
+    tpl: MemeTemplate,
+    styleId: String?,
+    text: String,
+    selected: Boolean,
+    gallerySave: (ByteArray, String, String) -> Unit,
+    onClick: () -> Unit
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val bmp by produceState<ImageBitmap?>(initialValue = null, tpl.id, text, styleId) {
+        value = withContext(Dispatchers.Default) {
+            MemeEngine.renderText(ctx, tpl, text, styleId)?.bitmap?.asImageBitmap()
+        }
+    }
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (selected) Tokens.RedSoft else Tokens.SurfaceWarm)
+                .border(
+                    if (selected) 2.dp else 1.dp,
+                    if (selected) Tokens.Tomato else Tokens.Line.copy(alpha = 0.7f),
+                    RoundedCornerShape(10.dp)
+                )
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = { menu = true }
+                )
+                .padding(3.dp)
+        ) {
+            Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+                val im = bmp
+                if (im != null) {
+                    Image(
+                        bitmap = im,
+                        contentDescription = tpl.displayName,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(7.dp)).background(Tokens.SurfaceDeep))
+                }
+                if (selected) {
+                    Box(
+                        Modifier.align(Alignment.TopStart).size(18.dp).clip(CircleShape).background(Tokens.Tomato),
+                        contentAlignment = Alignment.Center
+                    ) { GlyphIcon(Glyph.Check, Color.White, size = 10.dp) }
+                }
+            }
+        }
+        // 图库模板：长按保存到相册（PNG 成品）
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text("保存到相册", fontSize = 12.sp, color = Tokens.Ink) },
+                onClick = {
+                    menu = false
+                    scope.launch {
+                        val res = withContext(Dispatchers.Default) { MemeEngine.renderText(ctx, tpl, text, styleId) }
+                        if (res == null) vm.notifySaved(false)
+                        else gallerySave(res.png, "${tpl.displayName}_${text.take(10)}", "image/png")
                     }
                 }
             )

@@ -1,0 +1,17 @@
+{
+  "id": "neon",
+  "name": "霓虹发光",
+  "fill": "#FFFFFF",
+  "stroke": "#00E5FF",
+  "strokeWidth": 0.08,
+  "bold": true,
+  "glow": {
+    "color": "#00E5FF",
+    "radius": 0.45,
+    "layers": 2
+  },
+  "fontScale": 1.0,
+  "lineSpacing": 1.18,
+  "maxLines": 2,
+  "align": "center"
+}

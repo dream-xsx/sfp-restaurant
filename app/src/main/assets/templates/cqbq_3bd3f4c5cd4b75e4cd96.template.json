@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_3bd3f4c5cd4b75e4cd96",
+  "name": "打电话·打电话00020-你",
+  "baseImage": "templates/img/cqbq_3bd3f4c5cd4b75e4cd96.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.012,
+        0.96,
+        0.2013
+      ],
+      "maxChars": 28,
+      "defaultStyle": "classic",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "打电话",
+    "喂",
+    "联系"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "3bd3f4c5cd4b75e4cd96",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/cf6b73a8165f75d2afe91d5b0dbb431c45ce4ddaddd40324a7195d88cd8671e3.png",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0,
+    "fill": "#FFFFFF"
+  }
+}

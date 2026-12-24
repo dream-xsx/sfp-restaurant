@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_5fe6a74a9a98b8c04a6d",
+  "name": "打电话·打电话00024-歪",
+  "baseImage": "templates/img/cqbq_5fe6a74a9a98b8c04a6d.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "打电话",
+    "喂",
+    "联系"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "5fe6a74a9a98b8c04a6d",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/480b7d6814ac3ce2583f5c8b2cad9cbbb82ad072c21ed019c02851fcb0042ad5.png",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

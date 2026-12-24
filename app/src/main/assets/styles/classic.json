@@ -1,0 +1,12 @@
+{
+  "id": "classic",
+  "name": "经典白字黑边",
+  "fill": "#FFFFFF",
+  "stroke": "#000000",
+  "strokeWidth": 0.16,
+  "bold": true,
+  "fontScale": 1.0,
+  "lineSpacing": 1.18,
+  "maxLines": 2,
+  "align": "center"
+}

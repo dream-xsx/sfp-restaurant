@@ -1,0 +1,254 @@
+{
+  "updatedAt": "2026-12-24",
+  "items": [
+    {
+      "templateId": "cqbq_062208e7a0a916015f1d",
+      "label": "熊猫头-无语",
+      "tags": [
+        "无语"
+      ]
+    },
+    {
+      "templateId": "cqbq_0684aa7f9bec472306eb",
+      "label": "熊猫头-斗图",
+      "tags": [
+        "斗图",
+        "表情包"
+      ]
+    },
+    {
+      "templateId": "cqbq_0a71ecbdf5fea96e1735",
+      "label": "熊猫头-嘲讽",
+      "tags": [
+        "嘲讽",
+        "阴阳怪气"
+      ]
+    },
+    {
+      "templateId": "cqbq_0e3239d2d610a8f76f34",
+      "label": "白色小人-沙雕",
+      "tags": [
+        "沙雕",
+        "搞笑"
+      ]
+    },
+    {
+      "templateId": "cqbq_1a4630d46f99bfada3e2",
+      "label": "白色小人-无语",
+      "tags": [
+        "无语"
+      ]
+    },
+    {
+      "templateId": "cqbq_204db4cd0743d6c09a2b",
+      "label": "白色小人-搞笑",
+      "tags": [
+        "搞笑",
+        "开心"
+      ]
+    },
+    {
+      "templateId": "cqbq_04cb2da2179375e1779b",
+      "label": "猫和老鼠-搞笑",
+      "tags": [
+        "搞笑",
+        "笑死"
+      ]
+    },
+    {
+      "templateId": "cqbq_06bb0ec0be3d3d99e440",
+      "label": "猫和老鼠-汤姆",
+      "tags": [
+        "猫",
+        "汤姆"
+      ]
+    },
+    {
+      "templateId": "cqbq_113b207906363dd1eb0c",
+      "label": "猫和老鼠-杰瑞",
+      "tags": [
+        "老鼠",
+        "杰瑞"
+      ]
+    },
+    {
+      "templateId": "cqbq_02e0a265969193207b28",
+      "label": "猫猫-可爱",
+      "tags": [
+        "可爱",
+        "猫"
+      ]
+    },
+    {
+      "templateId": "cqbq_059ce7a17da7c70d2208",
+      "label": "猫猫-卖萌",
+      "tags": [
+        "卖萌",
+        "撒娇"
+      ]
+    },
+    {
+      "templateId": "cqbq_0989c2272da444f26c8a",
+      "label": "猫猫-无语",
+      "tags": [
+        "无语",
+        "猫"
+      ]
+    },
+    {
+      "templateId": "cqbq_7578f0d97e33877dca61",
+      "label": "企鹅-呆萌",
+      "tags": [
+        "呆萌",
+        "可爱"
+      ]
+    },
+    {
+      "templateId": "cqbq_d961b1fca9003a262ba5",
+      "label": "企鹅-沙雕",
+      "tags": [
+        "沙雕"
+      ]
+    },
+    {
+      "templateId": "cqbq_e0358c9219e116e10b46",
+      "label": "企鹅-搞笑",
+      "tags": [
+        "搞笑"
+      ]
+    },
+    {
+      "templateId": "cqbq_115d6ae0f5e8a12d6cc7",
+      "label": "滑稽-阴险",
+      "tags": [
+        "阴险",
+        "狗头"
+      ]
+    },
+    {
+      "templateId": "cqbq_2b8b99d01b5fab9a4ab3",
+      "label": "滑稽-搞笑",
+      "tags": [
+        "搞笑"
+      ]
+    },
+    {
+      "templateId": "cqbq_2be2b5af63ba96dfc171",
+      "label": "滑稽-狗头",
+      "tags": [
+        "狗头",
+        "保命"
+      ]
+    },
+    {
+      "templateId": "cqbq_00bd666604132b79a9f6",
+      "label": "小幺鸡-可爱",
+      "tags": [
+        "可爱",
+        "小鸡"
+      ]
+    },
+    {
+      "templateId": "cqbq_14c74da4c31a3d25fd68",
+      "label": "小幺鸡-搞笑",
+      "tags": [
+        "搞笑"
+      ]
+    },
+    {
+      "templateId": "cqbq_07082fc07e088be9e565",
+      "label": "打工人-加班",
+      "tags": [
+        "加班",
+        "打工人"
+      ]
+    },
+    {
+      "templateId": "cqbq_0746c7c92d8b5ec34f87",
+      "label": "程序员-改bug",
+      "tags": [
+        "bug",
+        "程序员"
+      ]
+    },
+    {
+      "templateId": "cqbq_0cd9388f8f42dffc3f35",
+      "label": "程序员-摸鱼",
+      "tags": [
+        "摸鱼",
+        "上班"
+      ]
+    },
+    {
+      "templateId": "cqbq_0db0a07c9d28bc26abf5",
+      "label": "打电话-喂",
+      "tags": [
+        "喂",
+        "打电话"
+      ]
+    },
+    {
+      "templateId": "cqbq_2879f4454ea53442f2e8",
+      "label": "打电话-联系",
+      "tags": [
+        "联系",
+        "在吗"
+      ]
+    },
+    {
+      "templateId": "cqbq_330e39eaaba72fb0c3a4",
+      "label": "打电话-在吗",
+      "tags": [
+        "在吗",
+        "找人"
+      ]
+    },
+    {
+      "templateId": "cqbq_03834747cf2f05c85878",
+      "label": "emoji-微笑",
+      "tags": [
+        "微笑",
+        "emoji"
+      ]
+    },
+    {
+      "templateId": "cqbq_05fe4935b40e1cb1997d",
+      "label": "emoji-无语",
+      "tags": [
+        "无语",
+        "emoji"
+      ]
+    },
+    {
+      "templateId": "cqbq_1ae119e6182a5845ef35",
+      "label": "emoji-开心",
+      "tags": [
+        "开心",
+        "emoji"
+      ]
+    },
+    {
+      "templateId": "cqbq_1b9df7bf7c91857a312c",
+      "label": "女孩-可爱",
+      "tags": [
+        "可爱",
+        "女孩"
+      ]
+    },
+    {
+      "templateId": "cqbq_327f09e71b678c889453",
+      "label": "女孩-卖萌",
+      "tags": [
+        "卖萌"
+      ]
+    },
+    {
+      "templateId": "cqbq_792ecc44c3f295ba1ac8",
+      "label": "女孩-害羞",
+      "tags": [
+        "害羞",
+        "脸红"
+      ]
+    }
+  ]
+}

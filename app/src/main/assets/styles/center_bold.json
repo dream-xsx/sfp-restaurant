@@ -1,0 +1,10 @@
+{
+  "id": "center_bold",
+  "name": "居中大号纯色",
+  "fill": "#FFE14D",
+  "bold": true,
+  "fontScale": 1.12,
+  "lineSpacing": 1.1,
+  "maxLines": 2,
+  "align": "center"
+}

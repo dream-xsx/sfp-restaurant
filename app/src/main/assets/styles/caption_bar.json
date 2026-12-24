@@ -1,0 +1,16 @@
+{
+  "id": "caption_bar",
+  "name": "半透明黑底字幕条",
+  "fill": "#FFFFFF",
+  "bold": true,
+  "background": {
+    "color": "#B3000000",
+    "padX": 0.35,
+    "padY": 0.18,
+    "radius": 0.25
+  },
+  "fontScale": 1.0,
+  "lineSpacing": 1.18,
+  "maxLines": 2,
+  "align": "center"
+}

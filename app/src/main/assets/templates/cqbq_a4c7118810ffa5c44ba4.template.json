@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_a4c7118810ffa5c44ba4",
+  "name": "小幺鸡·Chicken",
+  "baseImage": "templates/img/cqbq_a4c7118810ffa5c44ba4.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "小幺鸡",
+    "可爱",
+    "搞笑"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "a4c7118810ffa5c44ba4",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/581c3270482541cfafb1826462ff245d7b687d21e5cde1b5556ba1ad3897564e.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

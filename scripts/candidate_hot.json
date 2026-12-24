@@ -1,0 +1,271 @@
+{
+  "generatedBy": "scripts/propose_hot.py",
+  "mode": "category",
+  "note": "候选清单，仅供人工确认后合并到 hot_pack.json；脚本不会自动写入 hot_pack.json",
+  "categories": [
+    "Panda金馆长熊猫",
+    "猫和老鼠",
+    "是喵星人",
+    "白色小人"
+  ],
+  "count": 20,
+  "candidates": [
+    {
+      "id": "cqbq_7e01c7ce8e1cc5f902bd",
+      "title": "Panda金馆长熊猫",
+      "tags": [
+        "Panda金馆长熊猫",
+        "熊猫头",
+        "斗图",
+        "无语",
+        "嘲讽",
+        "搞笑"
+      ],
+      "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/9e232f8ca3c27c700b2721ac8c64a6de5f3e04fe62960b6de77956a98c4916f8.jpg",
+      "why": "来自高频分类「Panda金馆长熊猫」（共 293 张），静态图 182x198、3KB，画幅适合加字，可作「熊猫头/斗图」热门入口候选"
+    },
+    {
+      "id": "cqbq_f72e3ff89a64afc31238",
+      "title": "猫和老鼠·猫和老鼠00003-比心",
+      "tags": [
+        "猫和老鼠",
+        "汤姆",
+        "杰瑞",
+        "搞笑"
+      ],
+      "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/b2265c9c8b32a159f35f3aed5e5b9f5d61608ed5c8a8560f0a46b7474d6de883.jpg",
+      "why": "来自高频分类「猫和老鼠」（共 287 张），静态图 560x452、21KB，画幅适合加字，可作「汤姆/杰瑞」热门入口候选"
+    },
+    {
+      "id": "cqbq_20de25fb27fb05904b7b",
+      "title": "是喵星人啦",
+      "tags": [
+        "是喵星人啦",
+        "猫",
+        "喵星人",
+        "可爱",
+        "卖萌"
+      ],
+      "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/1c723cd5b1c7a7eef63dba838b12d928393f9db77cd730f287e0303a552e622c.jpg",
+      "why": "来自高频分类「是喵星人啦」（共 176 张），静态图 500x500、28KB，画幅适合加字，可作「猫/喵星人」热门入口候选"
+    },
+    {
+      "id": "cqbq_3f27bbca376ff6c585b2",
+      "title": "白色小人·WhiteVillain",
+      "tags": [
+        "白色小人",
+        "沙雕",
+        "搞笑",
+        "无语"
+      ],
+      "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/b813bd43c13c3867f1d3be55de35d9f4335c6c04ce7566ac31fa7dc17801d837.jpg",
+      "why": "来自高频分类「白色小人」（共 839 张），静态图 440x440、9KB，画幅适合加字，可作「沙雕/搞笑」热门入口候选"
+    },
+    {
+      "id": "cqbq_fa4d62dac4b7ea44f5f0",
+      "title": "Panda金馆长熊猫·金馆长熊猫00001-玩",
+      "tags": [
+        "Panda金馆长熊猫",
+        "熊猫头",
+        "斗图",
+        "无语",
+        "嘲讽",
+        "搞笑"
+      ],
+      "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/52d53d5f357a2819af37842f807b9b826e010fc0b0e85566532b9fb84c635a93.png",
+      "why": "来自高频分类「Panda金馆长熊猫」（共 293 张），静态图 100x100、3KB，画幅适合加字，可作「熊猫头/斗图」热门入口候选"
+    },
+    {
+      "id": "cqbq_727f9e17416ec8c7d9d5",
+      "title": "猫和老鼠·猫和老鼠00004-我是",
+      "tags": [
+        "猫和老鼠",
+        "汤姆",
+        "杰瑞",
+        "搞笑"
+      ],
+      "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/e87ffc0e5fc2a51899ab6af2b6a4c54bbfe32778b8b402d8624dc4a58954b66a.jpg",
+      "why": "来自高频分类「猫和老鼠」（共 287 张），静态图 250x250、10KB，画幅适合加字，可作「汤姆/杰瑞」热门入口候选"
+    },
+    {
+      "id": "cqbq_4edfac77c19012b7aaf0",
+      "title": "是喵星人啦·是喵星人啦00002-给",
+      "tags": [
+        "是喵星人啦",
+        "猫",
+        "喵星人",
+        "可爱",
+        "卖萌"
+      ],
+      "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/dd403f3107162f492be31566fa6c6640930fe08ab5520bbb3681a78bc38b1609.jpg",
+      "why": "来自高频分类「是喵星人啦」（共 176 张），静态图 550x550、19KB，画幅适合加字，可作「猫/喵星人」热门入口候选"
+    },
+    {
+      "id": "cqbq_9075961a8fc2f8eeda8f",
+      "title": "白色小人·WhiteVillain",
+      "tags": [
+        "白色小人",
+        "沙雕",
+        "搞笑",
+        "无语"
+      ],
+      "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/51d8b3a1ce5c6aea9a2cd889dfc6d561e920964df522819c157541dbf05e1fee.jpg",
+      "why": "来自高频分类「白色小人」（共 839 张），静态图 400x400、8KB，画幅适合加字，可作「沙雕/搞笑」热门入口候选"
+    },
+    {
+      "id": "cqbq_4a798509ab5bdfd3abdf",
+      "title": "Panda金馆长熊猫·金馆长熊猫00002-管",
+      "tags": [
+        "Panda金馆长熊猫",
+        "熊猫头",
+        "斗图",
+        "无语",
+        "嘲讽",
+        "搞笑"
+      ],
+      "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/9e232f8ca3c27c700b2721ac8c64a6de5f3e04fe62960b6de77956a98c4916f8.jpg",
+      "why": "来自高频分类「Panda金馆长熊猫」（共 293 张），静态图 182x198、3KB，画幅适合加字，可作「熊猫头/斗图」热门入口候选"
+    },
+    {
+      "id": "cqbq_7fdbfde7356225f494b4",
+      "title": "猫和老鼠·猫和老鼠00005-我没",
+      "tags": [
+        "猫和老鼠",
+        "汤姆",
+        "杰瑞",
+        "搞笑"
+      ],
+      "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/ba1a51aa393a5b96919ddfee616ef3a231f4d1458f91947f424b46d1e1d7da06.jpg",
+      "why": "来自高频分类「猫和老鼠」（共 287 张），静态图 250x250、9KB，画幅适合加字，可作「汤姆/杰瑞」热门入口候选"
+    },
+    {
+      "id": "cqbq_7fcb09128e7dc68eb6d7",
+      "title": "白色小人·WhiteVillain",
+      "tags": [
+        "白色小人",
+        "沙雕",
+        "搞笑",
+        "无语"
+      ],
+      "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/b645421adc2637df314559866a03906a755a79daf1276fe04f0d3980b97e6916.jpg",
+      "why": "来自高频分类「白色小人」（共 839 张），静态图 200x200、3KB，画幅适合加字，可作「沙雕/搞笑」热门入口候选"
+    },
+    {
+      "id": "cqbq_0fae3fa24f9139f8ca0f",
+      "title": "Panda金馆长熊猫·金馆长熊猫00003-邪",
+      "tags": [
+        "Panda金馆长熊猫",
+        "熊猫头",
+        "斗图",
+        "无语",
+        "嘲讽",
+        "搞笑"
+      ],
+      "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/226f5d8bc6d8e492d5323686d0ec6b451c99f909cd9c299b139955ff18230a38.jpg",
+      "why": "来自高频分类「Panda金馆长熊猫」（共 293 张），静态图 99x94、1KB，画幅适合加字，可作「熊猫头/斗图」热门入口候选"
+    },
+    {
+      "id": "cqbq_4762dfb9fdd95befd22a",
+      "title": "是喵星人啦·是喵星人啦00005-我",
+      "tags": [
+        "是喵星人啦",
+        "猫",
+        "喵星人",
+        "可爱",
+        "卖萌"
+      ],
+      "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/0963044b447ecc365418e7c5498611af7ffbb88a777daefdf3715353c61a4ce1.jpg",
+      "why": "来自高频分类「是喵星人啦」（共 176 张），静态图 750x728、46KB，画幅适合加字，可作「猫/喵星人」热门入口候选"
+    },
+    {
+      "id": "cqbq_748472ac436241fe97dd",
+      "title": "白色小人·WhiteVillain",
+      "tags": [
+        "白色小人",
+        "沙雕",
+        "搞笑",
+        "无语"
+      ],
+      "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/52cb9479684cc13eb7e2e0e32557cc9a770a2dbea7194e794a874979bf247e5a.jpg",
+      "why": "来自高频分类「白色小人」（共 839 张），静态图 440x440、9KB，画幅适合加字，可作「沙雕/搞笑」热门入口候选"
+    },
+    {
+      "id": "cqbq_12b2262ae2c5cf571b45",
+      "title": "Panda金馆长熊猫·金馆长熊猫00011-你",
+      "tags": [
+        "Panda金馆长熊猫",
+        "熊猫头",
+        "斗图",
+        "无语",
+        "嘲讽",
+        "搞笑"
+      ],
+      "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/9af3809723ab9d1c960443c63231e2961a1e22bec72af9cef923e711faae21ee.jpg",
+      "why": "来自高频分类「Panda金馆长熊猫」（共 293 张），静态图 512x487、14KB，画幅适合加字，可作「熊猫头/斗图」热门入口候选"
+    },
+    {
+      "id": "cqbq_8dec4498dcff768cd96d",
+      "title": "猫和老鼠·猫和老鼠00007-吓得",
+      "tags": [
+        "猫和老鼠",
+        "汤姆",
+        "杰瑞",
+        "搞笑"
+      ],
+      "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/9eb6d64a40ab9bc6c195afaaa9ad5d1db8b17452084c857158aaa3626690c5bd.jpg",
+      "why": "来自高频分类「猫和老鼠」（共 287 张），静态图 250x246、7KB，画幅适合加字，可作「汤姆/杰瑞」热门入口候选"
+    },
+    {
+      "id": "cqbq_bf5273401d7237b813de",
+      "title": "是喵星人啦·是喵星人啦00007-凉",
+      "tags": [
+        "是喵星人啦",
+        "猫",
+        "喵星人",
+        "可爱",
+        "卖萌"
+      ],
+      "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/4b236c354ee8647b5f9c673a69f8c6c2b0c9e82a2fa846bfe7a0836e6476f38b.jpg",
+      "why": "来自高频分类「是喵星人啦」（共 176 张），静态图 720x606、17KB，画幅适合加字，可作「猫/喵星人」热门入口候选"
+    },
+    {
+      "id": "cqbq_7b9ef10f076484497272",
+      "title": "Panda金馆长熊猫·金馆长熊猫00012-你",
+      "tags": [
+        "Panda金馆长熊猫",
+        "熊猫头",
+        "斗图",
+        "无语",
+        "嘲讽",
+        "搞笑"
+      ],
+      "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/1c7101b1b8cf0a286f0bb2d6c3458dbe25654ef86399e10c9c52ab90cb502545.jpg",
+      "why": "来自高频分类「Panda金馆长熊猫」（共 293 张），静态图 640x640、23KB，画幅适合加字，可作「熊猫头/斗图」热门入口候选"
+    },
+    {
+      "id": "cqbq_26a7dadcb8d3d7e08a2c",
+      "title": "是喵星人啦·是喵星人啦00008-瘫",
+      "tags": [
+        "是喵星人啦",
+        "猫",
+        "喵星人",
+        "可爱",
+        "卖萌"
+      ],
+      "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/43498ab2ac60e65ab0354519ab2832d63869b9a01432e189385bf1128cf20d31.jpg",
+      "why": "来自高频分类「是喵星人啦」（共 176 张），静态图 720x662、16KB，画幅适合加字，可作「猫/喵星人」热门入口候选"
+    },
+    {
+      "id": "cqbq_dc793a783952fe85140e",
+      "title": "白色小人·WhiteVillain",
+      "tags": [
+        "白色小人",
+        "沙雕",
+        "搞笑",
+        "无语"
+      ],
+      "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/d30135b14e729e16375cfd7cfd49582b4618d3c959183d9947b303dd12e3f1c5.jpg",
+      "why": "来自高频分类「白色小人」（共 839 张），静态图 400x400、6KB，画幅适合加字，可作「沙雕/搞笑」热门入口候选"
+    }
+  ]
+}
