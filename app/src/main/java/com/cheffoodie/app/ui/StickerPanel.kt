@@ -115,6 +115,8 @@ fun StickerPanel(
     onMode: (String) -> Unit,
     onEmoji: (String) -> Unit,
     onClose: () -> Unit,
+    /** 打开面板时聊天输入框里的内容：搜索 / 合成默认直接用它，不用再打一遍 */
+    initialQuery: String = "",
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -135,7 +137,7 @@ fun StickerPanel(
                 contentAlignment = Alignment.Center
             ) { GlyphIcon(Glyph.Close, Tokens.InkFaint, size = 13.dp) }
         }
-        if (mode == "emoji") EmojiPane(onEmoji) else StickerSearchPane(vm, onClose)
+        if (mode == "emoji") EmojiPane(onEmoji) else StickerSearchPane(vm, onClose, initialQuery)
     }
 }
 
@@ -184,11 +186,14 @@ private fun EmojiPane(onEmoji: (String) -> Unit) {
 // ---------- 表情搜索：全部表情 / 合成表情 ----------
 
 @Composable
-private fun StickerSearchPane(vm: AppViewModel, onClose: () -> Unit) {
+private fun StickerSearchPane(vm: AppViewModel, onClose: () -> Unit, initialQuery: String = "") {
     val ctx = LocalContext.current
     val hub = remember { StickerHub.get(ctx) }
     val focus = LocalFocusManager.current
-    var query by remember { mutableStateOf("") }
+    // 默认用聊天框里已经打的字：打开面板就能直接搜 / 直接合成
+    var query by remember {
+        mutableStateOf(initialQuery.replace("\n", " ").trim().take(40))
+    }
     var tab by remember { mutableStateOf(0) } // 0 = 全部表情（热门库），1 = 合成表情（DIY），2 = 收藏夹
     val gallerySave = rememberGallerySaver { ok -> vm.notifySaved(ok) }
 
@@ -632,7 +637,7 @@ private fun SynthResults(
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
             Text("输入一句话，自动匹配模板合成表情", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
             Spacer(Modifier.height(4.dp))
-            Text("模板都是「表情图 + 文字」：熊猫头、猫猫、狗狗、仓鼠、贱贱鱼等表情底图，配顶底 / 居中大字 / 黄字红边 / 黑底字幕；还有举牌、龙图等图片模板。往下滑会一直加载更多，点选一张再发送。", fontSize = 11.sp, color = Tokens.InkFaint, lineHeight = 16.sp)
+            Text("模板都是「表情图 + 文字」：熊猫头、猫猫、狗狗、仓鼠、贱贱鱼等表情底图，配顶底 / 居中大字 / 黑底字幕；还有举牌、龙图等图片模板。每张底图只留一套最合适的样式，共 27 套，点选一张再发送。", fontSize = 11.sp, color = Tokens.InkFaint, lineHeight = 16.sp)
             Spacer(Modifier.height(10.dp))
             Text("不知道写什么？点一个试试：", fontSize = 11.sp, color = Tokens.InkSoft, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(6.dp))

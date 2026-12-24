@@ -68,7 +68,7 @@ data class DiyResult(val bitmap: Bitmap, val jpeg: ByteArray)
 
 /**
  * 本地合成表情：全部用 Android Canvas 画，不联网、不依赖服务端。
- * 输入一句话 → [rankTemplates] 按语义把 70+ 套模板排序 → 一边滑一边出图，点选后发出。
+ * 输入一句话 → [rankTemplates] 按语义把 27 套模板排序 → 一边滑一边出图，点选后发出。
  */
 object StickerMaker {
 
