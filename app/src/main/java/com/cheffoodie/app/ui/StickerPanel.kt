@@ -93,16 +93,11 @@ private val HOT_QUERIES = listOf(
     "好困", "在吗", "谢谢", "疑问", "吃瓜", "拒绝"
 )
 
-/** 合成表情的示例文案：不知道写什么点一下就有 */
-private val DIY_EXAMPLES = listOf(
-    "可恶", "无语", "今天不想上班", "老板又画饼了", "笑死我了", "穷得吃土",
-    "谢谢老板", "今天也要加油", "晚安世界", "不想起床", "真香", "我太难了",
-    "你别说了", "在吗", "厉害了", "什么时候下班"
-)
-
 /** 一页多少张（下滑自动加载下一页） */
 private const val PAGE = 36
-private const val DIY_PAGE = 12
+
+/** 合成页每页加载多少张模板 */
+private const val SYNTH_PAGE = 30
 
 /** 面板默认高度（键盘没出来时）：五列纯图，去掉文字后一屏能露出更多表情 */
 private val PANEL_HEIGHT = 380.dp
@@ -276,7 +271,7 @@ private fun StickerSearchPane(vm: AppViewModel, onClose: () -> Unit, initialQuer
         if (tab == 0) {
             RealResults(vm = vm, hub = hub, query = query, gallerySave = gallerySave, onSynthesize = { tab = 1 })
         } else if (tab == 1) {
-            SynthResults(vm = vm, rawText = query, gallerySave = gallerySave, onPickWord = { query = it }, onClose = onClose)
+            SynthResults(vm = vm, rawText = query, gallerySave = gallerySave, onClose = onClose)
         } else {
             FavResults(vm = vm, gallerySave = gallerySave, onGoTab = { tab = it })
         }
@@ -623,7 +618,7 @@ internal fun StickerThumb(path: String, modifier: Modifier = Modifier) {
     }
 }
 
-// ---------- 合成表情（DIY）：27 套精选 + 图库模板（按文案关键词匹配） ----------
+// ---------- 合成表情（DIY）：精选 27 套 + 图库模板（推荐 / 热门 / 按分类 / 按文案 / 切换风格，全部可选） ----------
 
 /** 合成列表里的一项：精选 27 套（StickerMaker）或图库模板（MemeEngine） */
 private sealed interface SynthEntry {
@@ -636,88 +631,157 @@ private data class SynthCurated(val tpl: DiyTemplate) : SynthEntry {
     override val title: String get() = tpl.name
 }
 
-private data class SynthLibrary(val tpl: MemeTemplate, val styleId: String? = null) : SynthEntry {
+private data class SynthLibrary(val tpl: MemeTemplate) : SynthEntry {
     override val key: String get() = "l:" + tpl.id
     override val title: String get() = tpl.displayName
 }
 
-/** 图库模板一次最多追加几张，避免把精选 27 套挤出首屏 */
-private const val SYNTH_LIB_MAX = 12
+/** 图库模板分类名 = tags 第一个元素（导入脚本写入的分类） */
+private val MemeTemplate.catName: String
+    get() = tags.firstOrNull().orEmpty().ifBlank { "其他" }
+
+/** 图库模板可选风格（null = 自动，用模板自带默认样式） */
+private val SYNTH_STYLES: List<Pair<String?, String>> = listOf(
+    null to "自动",
+    "classic" to "经典白字",
+    "caption_bar" to "字幕条",
+    "center_bold" to "居中大字",
+    "neon" to "霓虹",
+    "top_bottom" to "上下字幕"
+)
+
+private const val SYNTH_CAT_RECOMMEND = "推荐"
+private const val SYNTH_CAT_HOT = "热门"
 
 @Composable
 private fun SynthResults(
     vm: AppViewModel,
     rawText: String,
     gallerySave: (ByteArray, String, String) -> Unit,
-    onPickWord: (String) -> Unit,
     onClose: () -> Unit
 ) {
     val ctx = LocalContext.current
     val text = rawText.trim()
-    if (text.isEmpty()) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Text("输入一句话，自动匹配模板合成表情", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
-            Spacer(Modifier.height(4.dp))
-            Text("模板都是「表情图 + 文字」：熊猫头、猫猫、狗狗、仓鼠、贱贱鱼等表情底图，配顶底 / 居中大字 / 黑底字幕；还有举牌、龙图等图片模板。每张底图只留一套最合适的样式，共 27 套精选；文案命中关键词时，再从图库模板（200+ 套，自动在底部加字幕条）里追加匹配结果，点选一张再发送。", fontSize = 11.sp, color = Tokens.InkFaint, lineHeight = 16.sp)
-            Spacer(Modifier.height(10.dp))
-            Text("不知道写什么？点一个试试：", fontSize = 11.sp, color = Tokens.InkSoft, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(6.dp))
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(DIY_EXAMPLES.size, key = { "ex-" + DIY_EXAMPLES[it] }) { i ->
-                    val ex = DIY_EXAMPLES[i]
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(Tokens.RPill))
-                            .background(Tokens.SurfaceWarm)
-                            .border(1.dp, Tokens.Line, RoundedCornerShape(Tokens.RPill))
-                            .clickable { onPickWord(ex) }
-                            .padding(horizontal = 11.dp, vertical = 8.dp)
-                    ) { Text(ex, fontSize = 12.sp, color = Tokens.InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                }
-            }
+    val scope = rememberCoroutineScope()
+
+    // 全量图库模板（一次加载；推荐 / 热门 / 分类浏览都基于它）
+    val libAll by produceState<List<MemeTemplate>>(initialValue = emptyList()) {
+        value = withContext(Dispatchers.Default) {
+            runCatching { MemeEngine.templates(ctx) }.getOrDefault(emptyList())
         }
-        return
+    }
+    // 热门包（hot_pack.json 指向的模板，按热榜顺序）
+    val hotEntries by produceState<List<SynthLibrary>>(initialValue = emptyList(), libAll) {
+        value = withContext(Dispatchers.Default) {
+            if (libAll.isEmpty()) return@withContext emptyList()
+            runCatching {
+                val byId = libAll.associateBy { it.id }
+                MemeEngine.hotPack(ctx).items.mapNotNull { item -> byId[item.templateId]?.let { SynthLibrary(it) } }
+            }.getOrDefault(emptyList())
+        }
+    }
+    // 分类清单（按模板数降序）
+    val categories = remember(libAll) {
+        if (libAll.isEmpty()) emptyList()
+        else libAll.groupBy { it.catName }.map { (k, v) -> k to v.size }.sortedByDescending { it.second }
+    }
+    val ranked = remember(text) {
+        if (text.isEmpty()) emptyList() else StickerMaker.rankTemplates(ctx, text)
+    }
+    // 图库模板按文案命中：从全部模板里搜（热门加权），不再截断前 12 个
+    val libHits by produceState<List<SynthLibrary>>(initialValue = emptyList(), text, libAll) {
+        value = withContext(Dispatchers.Default) {
+            if (text.isEmpty() || libAll.isEmpty()) emptyList()
+            else runCatching { MemeEngine.searchMemes(ctx, text, source = "all").map { SynthLibrary(it) } }.getOrDefault(emptyList())
+        }
     }
 
-    val scope = rememberCoroutineScope()
-    val ranked = remember(text) { StickerMaker.rankTemplates(ctx, text) }
-    // 图库模板：按文案关键词从 200+ 套里搜；热门包（hot_pack.json）里的条目会加权排前面
-    val libHits by produceState<List<MemeTemplate>>(initialValue = emptyList(), text) {
-        value = withContext(Dispatchers.Default) {
-            runCatching { MemeEngine.searchMemes(ctx, text, source = "all").take(SYNTH_LIB_MAX) }.getOrDefault(emptyList())
+    var cat by remember { mutableStateOf(SYNTH_CAT_RECOMMEND) }
+    var styleOpt by remember { mutableStateOf<String?>(null) }
+    var offset by remember(cat) { mutableStateOf(0) }
+
+    val entries: List<SynthEntry> = remember(cat, text, ranked, libHits, hotEntries, libAll, categories) {
+        when (cat) {
+            SYNTH_CAT_RECOMMEND -> {
+                if (text.isNotEmpty()) {
+                    // 有文案：27 套精选在最前，后面是全部命中的图库模板（按匹配度排）
+                    ranked.map { SynthCurated(it) } + libHits
+                } else {
+                    // 没文案：热门模板 + 其余图库模板（按分类热度排）
+                    val hotIds = hotEntries.map { it.tpl.id }.toSet()
+                    val catOrder = categories.map { it.first }
+                    val rest = libAll.filter { it.id !in hotIds }
+                        .sortedWith(compareBy({ c -> catOrder.indexOf(c.catName).let { if (it < 0) 999 else it } }, { it.name }))
+                        .map { SynthLibrary(it) }
+                    hotEntries + rest
+                }
+            }
+            SYNTH_CAT_HOT -> {
+                if (text.isEmpty()) hotEntries
+                else {
+                    val hotIds = hotEntries.map { it.tpl.id }.toSet()
+                    val hitIds = libHits.map { it.tpl.id }.toSet()
+                    hotEntries.filter { it.tpl.id in hitIds } + libHits.filter { it.tpl.id !in hotIds }
+                }
+            }
+            else -> libAll.filter { it.catName == cat }.map { SynthLibrary(it) }
         }
     }
-    val combined = remember(ranked, libHits) {
-        ranked.map { SynthCurated(it) } + libHits.map { SynthLibrary(it) }
+    val total = entries.size
+    val ordered = remember(entries, offset) {
+        if (total == 0) entries else if (offset == 0) entries else (0 until total).map { entries[(offset + it) % total] }
     }
-    val total = combined.size
-    var offset by remember(text) { mutableStateOf(0) }
-    val ordered = remember(combined, offset) {
-        if (total == 0) combined else if (offset == 0) combined else (0 until total).map { combined[(offset + it) % total] }
-    }
-    var count by remember(text, offset, total) { mutableStateOf(minOf(total, DIY_PAGE)) }
-    var selected by remember(text, offset) { mutableStateOf(-1) }
+    var count by remember(entries) { mutableStateOf(minOf(total, SYNTH_PAGE)) }
+    var selected by remember(entries) { mutableStateOf(-1) }
     var sending by remember { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
-    LaunchedEffect(text, offset) { gridState.scrollToItem(0) }
+    LaunchedEffect(entries) { gridState.scrollToItem(0) }
     val nearBottom by remember {
         derivedStateOf {
             val info = gridState.layoutInfo
             val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
-            info.totalItemsCount > 0 && last >= info.totalItemsCount - 5
+            info.totalItemsCount > 0 && last >= info.totalItemsCount - 6
         }
     }
     LaunchedEffect(nearBottom, count, total) {
-        if (nearBottom && count < total) count = minOf(total, count + DIY_PAGE)
+        if (nearBottom && count < total) count = minOf(total, count + SYNTH_PAGE)
     }
 
     Column(Modifier.fillMaxSize()) {
+        // 分类条：推荐 / 热门 / 各分类（图库模板全量可选）
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(top = 2.dp)
+        ) {
+            item(key = "cat-recommend") { SynthChip(SYNTH_CAT_RECOMMEND, cat == SYNTH_CAT_RECOMMEND) { cat = SYNTH_CAT_RECOMMEND } }
+            item(key = "cat-hot") { SynthChip(SYNTH_CAT_HOT, cat == SYNTH_CAT_HOT) { cat = SYNTH_CAT_HOT } }
+            items(categories.size, key = { "cat-" + categories[it].first }) { i ->
+                val c = categories[i]
+                SynthChip("${c.first} ${c.second}", cat == c.first) { cat = c.first }
+            }
+        }
+        // 风格条：只作用于图库模板
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(top = 3.dp, bottom = 2.dp)
+        ) {
+            items(SYNTH_STYLES.size, key = { "style-" + (SYNTH_STYLES[it].first ?: "auto") }) { i ->
+                val st = SYNTH_STYLES[i]
+                SynthChip(st.second, styleOpt == st.first) { styleOpt = st.first }
+            }
+        }
+        if (text.isEmpty()) {
+            Text(
+                "未输入文案：可直接按分类选图库模板发图，或在聊天框输入一句话自动配字合成",
+                fontSize = 10.sp,
+                color = Tokens.InkFaint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 1.dp)
+            )
+        }
         LazyVerticalGrid(
             columns = GridCells.Fixed(GRID_COLS),
             state = gridState,
@@ -739,7 +803,7 @@ private fun SynthResults(
                     is SynthLibrary -> LibrarySynthTile(
                         vm = vm,
                         tpl = entry.tpl,
-                        styleId = entry.styleId,
+                        styleId = styleOpt,
                         text = text,
                         selected = selected == idx,
                         gallerySave = gallerySave,
@@ -748,8 +812,11 @@ private fun SynthResults(
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }, key = "synth-footer") {
-                if (count < total) FooterHint("继续下滑，自动加载更多模板（$count/$total）")
-                else FooterHint("全部 $total 套模板都在这了 · 长按可保存 / 收藏 · 点「换一批」换个顺序")
+                when {
+                    libAll.isEmpty() -> FooterHint("正在加载模板库…")
+                    count < total -> FooterHint("继续下滑，自动加载更多模板（$count/$total）")
+                    else -> FooterHint("全部 $total 套模板都在这了 · 长按可保存 · 切换上方分类 / 风格看更多")
+                }
             }
         }
 
@@ -775,7 +842,7 @@ private fun SynthResults(
                     .clip(RoundedCornerShape(Tokens.RPill))
                     .background(Tokens.SurfaceWarm)
                     .clickable(enabled = total > 1) {
-                        offset = (offset + DIY_PAGE) % total
+                        offset = (offset + SYNTH_PAGE) % total
                     }
                     .padding(horizontal = 11.dp, vertical = 7.dp)
             ) { Text("换一批", fontSize = 11.5.sp, color = Tokens.InkSoft, fontWeight = FontWeight.Medium) }
@@ -793,7 +860,7 @@ private fun SynthResults(
                             val bytes = withContext(Dispatchers.Default) {
                                 when (entry) {
                                     is SynthCurated -> StickerMaker.render(ctx, entry.tpl, text)?.jpeg
-                                    is SynthLibrary -> MemeEngine.renderText(ctx, entry.tpl, text, entry.styleId)?.png
+                                    is SynthLibrary -> MemeEngine.renderText(ctx, entry.tpl, text, styleOpt)?.png
                                 }
                             }
                             sending = false
@@ -815,6 +882,26 @@ private fun SynthResults(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SynthChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(Tokens.RPill))
+            .background(if (selected) Tokens.Tomato else Tokens.SurfaceWarm)
+            .border(1.dp, if (selected) Tokens.Tomato else Tokens.Line, RoundedCornerShape(Tokens.RPill))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 4.dp)
+    ) {
+        Text(
+            label,
+            fontSize = 10.5.sp,
+            color = if (selected) Color.White else Tokens.InkSoft,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1
+        )
     }
 }
 

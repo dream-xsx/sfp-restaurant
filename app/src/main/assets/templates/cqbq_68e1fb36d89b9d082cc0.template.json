@@ -1,0 +1,37 @@
+{
+  "id": "cqbq_68e1fb36d89b9d082cc0",
+  "name": "是喵星人啦·是喵星人啦00048",
+  "baseImage": "templates/img/cqbq_68e1fb36d89b9d082cc0.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "是喵星人啦",
+    "猫",
+    "喵星人",
+    "可爱",
+    "卖萌"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "68e1fb36d89b9d082cc0",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/7068f07903d713b022f342f264711889f453b8ce3cd916f69c27d1fd5d61f7ab.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

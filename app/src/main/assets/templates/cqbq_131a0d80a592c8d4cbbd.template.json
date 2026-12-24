@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_131a0d80a592c8d4cbbd",
+  "name": "鸽子·00016鸽子-当鸽",
+  "baseImage": "templates/img/cqbq_131a0d80a592c8d4cbbd.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "鸽子",
+    "咕咕咕",
+    "放鸽子"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "131a0d80a592c8d4cbbd",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/5a4be972612194132ec909944ab9c50ba4f0bec1e0e3786850237e88a18c2474.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

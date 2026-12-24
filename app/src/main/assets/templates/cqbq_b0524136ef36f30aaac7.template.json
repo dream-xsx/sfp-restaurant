@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_b0524136ef36f30aaac7",
+  "name": "饮茶哥·饮茶哥00007-饮",
+  "baseImage": "templates/img/cqbq_b0524136ef36f30aaac7.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "饮茶哥",
+    "饮茶",
+    "搞笑"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "b0524136ef36f30aaac7",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/e64ad2ef6cc30713a4d933e736490b000ed69c67326b0aa157f77d8b20da8e4f.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

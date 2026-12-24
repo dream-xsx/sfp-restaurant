@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_c92ebff453d920f872cc",
+  "name": "海绵宝宝·海绵宝宝00004-",
+  "baseImage": "templates/img/cqbq_c92ebff453d920f872cc.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "海绵宝宝",
+    "派大星",
+    "搞笑"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "c92ebff453d920f872cc",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/ca46dbb353b11151b4e63aeed2a3c3705cda2daff8a5f99ff1ecd405c58a94f0.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

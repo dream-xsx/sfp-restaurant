@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_16e4f231ddd1fdfef1a4",
+  "name": "蔡徐坤·蔡徐坤00007-满",
+  "baseImage": "templates/img/cqbq_16e4f231ddd1fdfef1a4.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "蔡徐坤",
+    "鸡你太美",
+    "篮球",
+    "梗"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "16e4f231ddd1fdfef1a4",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/9e3b54d5fb9375b647cf3279bc6fba5135c8bffa09076490bdde74c0e9e04f61.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_e010a56f5107a585a33c",
+  "name": "杰尼龟·杰尼龟00008-给",
+  "baseImage": "templates/img/cqbq_e010a56f5107a585a33c.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "杰尼龟",
+    "宝可梦",
+    "龟",
+    "可爱"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "e010a56f5107a585a33c",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/a91d6dc1c05a0b1c005d9e253d291f3575d0b4922cf5841c22312220c3db22d7.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

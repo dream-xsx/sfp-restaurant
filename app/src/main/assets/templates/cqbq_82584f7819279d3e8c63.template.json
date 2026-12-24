@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_82584f7819279d3e8c63",
+  "name": "张学友·张学友00005-张",
+  "baseImage": "templates/img/cqbq_82584f7819279d3e8c63.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "张学友",
+    "表情包三巨头",
+    "食屎啦"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "82584f7819279d3e8c63",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/d4891e513bbf21caf00112e92f11b0ea3ea1267f7d590d1d4c23f23ed9cb2672.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

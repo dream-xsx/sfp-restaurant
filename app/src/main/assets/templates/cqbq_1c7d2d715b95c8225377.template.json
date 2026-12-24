@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_1c7d2d715b95c8225377",
+  "name": "甄嬛传·甄嬛传00006-要",
+  "baseImage": "templates/img/cqbq_1c7d2d715b95c8225377.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "甄嬛传",
+    "宫斗",
+    "娘娘"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "1c7d2d715b95c8225377",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/7f2a63f0f133a63152baf57899e6f05cf3e43b22db1a217e878b5b017df2b4d0.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

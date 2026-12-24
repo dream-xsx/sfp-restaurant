@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_2fd0131713bc7e22462d",
+  "name": "假笑男孩·假笑男孩00008-",
+  "baseImage": "templates/img/cqbq_2fd0131713bc7e22462d.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "假笑男孩",
+    "假笑",
+    "尴尬",
+    "微笑"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "2fd0131713bc7e22462d",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/b284bbab986202f522e74254ac95d92a6d7ed9d94f1123522fa8db20e5abdf6b.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

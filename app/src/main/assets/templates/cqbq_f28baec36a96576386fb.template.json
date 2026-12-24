@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_f28baec36a96576386fb",
+  "name": "狗·狗00052-我来啦",
+  "baseImage": "templates/img/cqbq_f28baec36a96576386fb.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "狗",
+    "修勾",
+    "狗狗",
+    "可爱"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "f28baec36a96576386fb",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/08a82a465d80ede6147d7907c178db7d5f078d797bf68c8ede98feb1e41c3ab5.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

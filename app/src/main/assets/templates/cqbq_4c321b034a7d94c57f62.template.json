@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_4c321b034a7d94c57f62",
+  "name": "皮卡丘·皮卡丘00003-住",
+  "baseImage": "templates/img/cqbq_4c321b034a7d94c57f62.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "皮卡丘",
+    "宝可梦",
+    "可爱"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "4c321b034a7d94c57f62",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/c91c3149a4bb65c867f66bfa99e231fae2be57540475e9b86f3305e03dcbfc25.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

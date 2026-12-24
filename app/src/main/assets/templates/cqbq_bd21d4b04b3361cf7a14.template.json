@@ -1,0 +1,37 @@
+{
+  "id": "cqbq_bd21d4b04b3361cf7a14",
+  "name": "全是心心·心心00011-假笑",
+  "baseImage": "templates/img/cqbq_bd21d4b04b3361cf7a14.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "全是心心",
+    "心心",
+    "爱心",
+    "喜欢",
+    "表白"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "bd21d4b04b3361cf7a14",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/cdc91c0a65bb30f6d9193a005914489fae72bbff28b703328602dc3ddc51ef5e.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

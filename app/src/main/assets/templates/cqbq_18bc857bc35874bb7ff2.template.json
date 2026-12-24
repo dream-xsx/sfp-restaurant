@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_18bc857bc35874bb7ff2",
+  "name": "可爱男孩纸·可爱男孩纸00025",
+  "baseImage": "templates/img/cqbq_18bc857bc35874bb7ff2.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "可爱男孩纸",
+    "男孩",
+    "可爱",
+    "卖萌"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "18bc857bc35874bb7ff2",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/01789296805205f529f2f8ab7493c32fda2347c823695cac4760143b15aa0025.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

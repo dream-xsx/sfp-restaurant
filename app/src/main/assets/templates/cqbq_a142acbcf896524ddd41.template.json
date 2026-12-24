@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_a142acbcf896524ddd41",
+  "name": "猪·猪00013-黑白猪",
+  "baseImage": "templates/img/cqbq_a142acbcf896524ddd41.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "猪",
+    "小猪",
+    "搞笑"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "a142acbcf896524ddd41",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/6b2f0280b3a8a8ee2e6de8fc0799b9d42051cd01ef60e40a40b46513a2a2b6e5.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

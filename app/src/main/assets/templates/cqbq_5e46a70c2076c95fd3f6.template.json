@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_5e46a70c2076c95fd3f6",
+  "name": "狗·狗00023-裹紧我",
+  "baseImage": "templates/img/cqbq_5e46a70c2076c95fd3f6.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "狗",
+    "修勾",
+    "狗狗",
+    "可爱"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "5e46a70c2076c95fd3f6",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/6d4e834b4db0ef632e566008c5e035ae55692a5ecda70e55db9a3f56e4554cd2.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

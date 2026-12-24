@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_a0f579be8e6f48e20a66",
+  "name": "YaoMing表情包三巨·姚明00009",
+  "baseImage": "templates/img/cqbq_a0f579be8e6f48e20a66.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "姚明",
+    "表情包三巨头",
+    "笑脸",
+    "篮球"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "a0f579be8e6f48e20a66",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/ef0da9fde6889c58f38f81537efefeeecd8680b903ad2e8c725ecfaec28b1243.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

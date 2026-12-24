@@ -8,9 +8,9 @@
 | 路径 | 内容 |
 | --- | --- |
 | `app/src/main/assets/styles/*.json` | 5 个风格预设，每个文件一个 preset，引擎启动时扫描加载（不写死） |
-| `app/src/main/assets/templates/*.template.json` | 219 套图库模板（由指令 A 导入，每套一个 JSON） |
-| `app/src/main/assets/templates/img/*.webp` | 219 张模板底图（约 2.9 MB） |
-| `app/src/main/assets/stickers/hot_pack.json` | 热门模板包：`updatedAt: 2026-12-24`，32 条 `{templateId,label,tags}` |
+| `app/src/main/assets/templates/*.template.json` | **857 套图库模板 / 42 个分类**（由指令 A 批量导入，每套一个 JSON） |
+| `app/src/main/assets/templates/img/*.webp` | 857 张模板底图（约 12 MB） |
+| `app/src/main/assets/stickers/hot_pack.json` | 热门模板包：`updatedAt: 2026-12-24`，**56 条** `{templateId,label,tags}`（覆盖 20+ 个分类） |
 | `app/src/main/assets/stickers/templates.json` + `tpl/` | 原有 27 套「表情图 + 字幕」精选模板（V3.6，继续保留） |
 | `scripts/import_templates.py` | 指令 A：模板导入脚本（幂等） |
 | `scripts/propose_hot.py` | 指令 B：热门候选提案脚本（只读，不改 hot_pack） |
@@ -62,7 +62,7 @@
 2. 上、下都有空白 → 双槽（`top` / `bottom`，`top_bottom` 风格，`maxChars=18`）；
 3. 只有一侧空白 → 单槽（`classic`，`maxChars=28`）；
 4. 没有可用空白 → 下方加长 26% 白底字幕区（`caption_bar`，`maxChars=34`）；
-5. 文字区域都留 4% 左右边距，不覆盖原图主体/面部区域。本次 219 套中 193 套为「下方加长字幕区」、22 套单槽空白、4 套双槽。
+5. 文字区域都留 4% 左右边距，不覆盖原图主体/面部区域。当前 857 套中 788 套为「下方加长字幕区」（`caption_bar`）、60 套单槽空白（`classic`）、9 套双槽（`top_bottom`）。
 
 ## 2. 接口签名
 
@@ -119,9 +119,15 @@ object MemeEngine {
 
 ### 界面接入（`ui/StickerPanel.kt`）
 
-- 合成表情（输入文案后）：先展示原有 27 套精选（`StickerMaker`），再追加图库模板按文案关键词命中的前 **12** 套（`MemeEngine.searchMemes(text, source="all")`，热门包条目会加权排前）。
-- 图库模板用 `MemeEngine.renderText` 出图（PNG，≤512 宽），点选后走原 `sendStickerImage` 通道发送；长按可「保存到相册」（PNG）。
-- 底栏显示总套数，例如输入「今天真的好无语啊」→ 27 精选 + 12 图库命中 = 「共 39 套模板」。
+V3.8 起合成面板有三层可选范围（**857 套图库模板全部可选**，不再只靠关键词命中才出现）：
+
+- **分类条**：`推荐` / `热门` / 按模板数降序的各分类 chip（如「白色小人 90」「Panda金馆长熊猫 90」「猫和老鼠 70」…共 42 类；分类名 = 模板 `tags[0]`）。
+  - 有文案时「推荐」= 27 套精选（`StickerMaker`）+ **全部**命中的图库模板（`MemeEngine.searchMemes(text, source="all")`，热门包加权排前，不再截断 12 套）；
+  - 无文案时「推荐」= 热门模板（`hot_pack.json` 56 条）+ 其余图库模板（按分类热度排），可直接选图库模板发底图；
+  - `热门` = 仅 `hot_pack.json` 的 56 条；任一分类 = 该分类全部模板（有文案就实时配字合成）。
+- **风格条**：`自动`（用模板自带默认样式）/`经典白字` classic/`字幕条` caption_bar/`居中大字` center_bold/`霓虹` neon/`上下字幕` top_bottom —— 只作用于图库模板，同一张模板可切换 5 种样式。
+- 图库模板用 `MemeEngine.renderText(ctx, tpl, text, styleOpt)` 出图（PNG，≤512 宽），点选后走原 `sendStickerImage` 通道发送；长按可「保存到相册」（PNG）。
+- 网格每页 30 张、下滑自动加载；底栏显示总套数（如无文案推荐「共 857 套模板」、热门「共 56 套模板」、猫和老鼠「共 70 套模板」）。
 
 ## 3. 脚本
 
@@ -145,7 +151,9 @@ python scripts/import_templates.py --source all \
   --category "打电话:18" --category "表情符号:18"
 ```
 
-结果：**新增 217 套 + 先前试跑 2 套 = 219 套**（11 个高频语义分类）；失败清单 2 条：`meme.github.io` 模板目录 404、`imgflip` API 超时（均如实记录，无伪造导入）。
+批次一（V3.7）：结果 **新增 217 套 + 先前试跑 2 套 = 219 套**（11 个高频语义分类）；失败清单 2 条：`meme.github.io` 模板目录 404、`imgflip` API 超时（均如实记录，无伪造导入）。
+
+批次二（V3.8 批量扩充）：`--source chinesebqb --no-other-sources` 传入 45 个分类（原 11 类加量 + 34 个新分类：狗/猪/仓鼠/熊本熊/开心鸭/假笑男孩/苏大强/罗翔/马保国/奥特曼/柯南/海绵宝宝/杰尼龟/皮卡丘/姚明/张学友/鲁迅/胖虎/鹦鹉/乌龟/鸽子/斗图之王/全是心心/火柴人/猫咪日常/哆啦A梦/小猪佩奇/黑神话悟空/蔡徐坤/甄嬛传/同福客栈/旅行青蛙/饮茶哥/黑人抬棺），每类目标量 `分类名:数量`。结果 **新增 638 套，累计 857 套 / 42 个有效分类**；失败清单 1 条：单张 webp 下载读超时（`cqbq_cbe8fd24d6e942ea81d6`，已跳过）。新分类均在 `CATEGORY_TAGS` 里配了语义标签（`tags_for` 精确优先，`tags[0]` 为分类名）；图片下载超时改为 8s 不重试，避免个别慢图拖住整批（首次 25s×2 的批次卡在姚明分类被中止后重跑）。
 
 ### 指令 B：`scripts/propose_hot.py`
 
@@ -159,7 +167,7 @@ python scripts/propose_hot.py --index <ChineseBQB search.json> \
 
 产出 `scripts/candidate_hot.json`（20 条，每条 `id/title/tags/sourceUrl/why`）。`--mode recent` 用索引尾部近似「最近更新/新增」（索引无时间字段，已在 why 中注明需人工核对）。
 
-**人工合并到 hot_pack.json（当前 32 条由本次人工整理生成，非自动写入）：**
+**人工合并到 hot_pack.json（当前 56 条 = V3.7 的 32 条 + V3.8 从新分类人工挑选的 24 条，非自动写入）：**
 1. 打开 `scripts/candidate_hot.json` 筛选候选；
 2. 确认对应模板已在 `assets/templates/` 中（`cqbq_<id>`）；
 3. 在 `assets/stickers/hot_pack.json` 的 `items` 里追加 `{templateId, label, tags}`，更新 `updatedAt`；
@@ -180,8 +188,8 @@ python scripts/propose_hot.py --index <ChineseBQB search.json> \
 - `parseTemplate_missingFieldsTolerated`：模板缺字段（缺 slots/rect/styles 用默认值；缺 id 或 baseImage、坏 JSON 返回 null）
 - `parseStyle_readsPresetFields`：风格字段解析（glow / background / fontScale）
 - `assets_haveFiveStylePresets`：真实资源正好 5 个 preset 且 id 为 5 种预期
-- `assets_importedTemplates_validAndCount`：模板数在 200–300、每个都有 license/槽位/底图、文件名与 id 一致
-- `assets_hotPack_entriesResolveToTemplates`：hot_pack 条目都指向存在的模板
+- `assets_importedTemplates_validAndCount`：模板数在 **800–1700**（当前 857）、每个都有 license/槽位/底图、文件名与 id 一致
+- `assets_hotPack_entriesResolveToTemplates`：hot_pack 至少 **40** 条（当前 56），条目都指向存在的模板
 - `buildLayers_normalCompose_sortedByZIndex`：正常合成，Layer 按 zIndex 排序、坐标/风格正确
 - `buildLayers_emptySlots_skipped`：空槽位跳过、不报错
 - `buildLayers_truncatesByMaxChars`：超 `maxChars` 截断并补「…」
@@ -195,14 +203,17 @@ python scripts/propose_hot.py --index <ChineseBQB search.json> \
 ## 5. 手动验收步骤（模拟器）
 
 1. 安装新包：`adb install -r app/build/outputs/apk/debug/app-debug.apk`；
-2. 打开聊天「打个招呼」，在输入框输入/粘贴一句带关键词的中文，如「今天真的好无语啊」（模拟器 Gboard 无中文词库时可从电脑复制后长按输入框粘贴）；
-3. 点表情按钮打开面板 → 切到「合成表情」：顶部 27 套精选 + 追加图库命中，底栏显示「共 39 套模板」（27 + 12）；
-4. 下滑到底：可见图库模板（底图下方自动加白底 + 半透明黑字幕条「今天真的好无语啊」）；
-5. 点选一张图库模板 → 底栏显示「已选：Panda金馆长熊猫·…」→ 点「发送表情」：聊天里出现合成图（PNG 发送成功）；
-6. 长按图库模板 →「保存到相册」走 PNG 保存；长按精选模板仍可收藏/保存；
-7. 清空文案回到合成页空态：显示 27 套精选 + 图库模板说明。
+2. 打开聊天「打个招呼」，点表情按钮打开面板 → 切到「合成表情」（无文案）：
+   - 分类条：`推荐 / 热门 / 白色小人 90 / Panda金馆长熊猫 90 / 猫和老鼠 70 / …`；风格条：`自动 / 经典白字 / 字幕条 / 居中大字 / 霓虹 / 上下字幕`；
+   - 底栏「共 857 套模板」，网格显示热门模板 + 图库模板（可直接下滑浏览）；
+3. 点「猫和老鼠 70」→ 底栏「共 70 套模板」，网格为猫和老鼠模板；点「热门」→「共 56 套模板」；
+4. 点聊天输入框输入一句中文（如「今天不想上班」，模拟器已装搜狗输入法可拼音输入；自动化可用 ADBKeyboard 注入）；
+5. 切「推荐」→ 27 套精选在最前 + 全部命中的图库模板（底栏总数为 27 + 命中数，不再截断 12 套）；
+6. 留在某分类（如「猫和老鼠 70」）→ 模板实时叠加文案字幕（默认黑底字幕条）；点风格「霓虹」→ 字幕变为青色发光字；点「自动」恢复；
+7. 点选一张 → 底栏「已选：猫和老鼠·…」→ 点「发送表情」：聊天里出现合成图（PNG 发送成功）；
+8. 长按图库模板 →「保存到相册」走 PNG 保存；长按精选模板仍可收藏/保存。
 
-已在 Pixel_8_API_36 模拟器完成上述 1–5 步验证（无崩溃日志）。
+已在 Pixel_8_API_36 模拟器完成上述 1、2、3、5、6、7 步验证（无崩溃日志）。
 
 ## 6. 变更文件
 
@@ -212,3 +223,11 @@ python scripts/propose_hot.py --index <ChineseBQB search.json> \
 - 新增脚本：`scripts/import_templates.py`、`scripts/propose_hot.py`、产出 `scripts/candidate_hot.json`、`scripts/import_report.json`
 - 新增测试：`app/src/test/java/com/cheffoodie/app/data/MemeCoreTest.kt`
 - 新增文档：`docs/meme-engine.md`
+
+
+## 7. V3.8 变更（批量扩充 + 全量可选 + 热门包 56）
+
+- 模板库：219 套 / 11 分类 → **857 套 / 42 分类**（`import_templates.py` 增加 34 个新分类标签、`tags_for` 精确优先、单图下载超时 8s 不重试、每分类完成打印日志）；`assets/templates` 约 12 MB（APK 从 32.9 MB 增至约 42 MB）。
+- 热门包：`hot_pack.json` 32 → **56 条**（新增狗、罗翔、奥特曼、柯南、甄嬛传、同福客栈、黑人抬棺、心心、杰尼龟、马保国、黑神话悟空、姚明、猪、斗图之王等分类条目）。
+- 合成面板（`ui/StickerPanel.kt`）：分类条（推荐/热门/42 分类）+ 风格条（自动 + 5 种 preset）；图库模板全部可选、无需关键词命中；有文案时「推荐」= 精选 27 + 全量命中；无文案时可按分类浏览并直接发底图；分页 30 张。
+- 版本 `3.8 / versionCode 37`；单测 16 个通过（模板数断言 800–1700、hot_pack ≥ 40）；模拟器实测无崩溃。

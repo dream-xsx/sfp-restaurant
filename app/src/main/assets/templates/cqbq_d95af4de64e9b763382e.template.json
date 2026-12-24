@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_d95af4de64e9b763382e",
+  "name": "黑人抬棺·黑人抬棺00013-",
+  "baseImage": "templates/img/cqbq_d95af4de64e9b763382e.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "黑人抬棺",
+    "抬棺",
+    "专业团队"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "d95af4de64e9b763382e",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/b6cc861f899a46379feb4076fe7550d4b59add3d0518bec5a1ed6b74d972cf88.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

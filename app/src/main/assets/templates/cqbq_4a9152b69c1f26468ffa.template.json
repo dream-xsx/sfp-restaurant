@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_4a9152b69c1f26468ffa",
+  "name": "猪·猪00015-你是我",
+  "baseImage": "templates/img/cqbq_4a9152b69c1f26468ffa.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "猪",
+    "小猪",
+    "搞笑"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "4a9152b69c1f26468ffa",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/ad2b7d69eabc2ee0834d46954c4f62a6af811461e6c52302bc36537071da2edf.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

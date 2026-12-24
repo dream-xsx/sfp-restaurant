@@ -1,0 +1,37 @@
+{
+  "id": "cqbq_a2c614aba7e7c4c22007",
+  "name": "猫咪日常·猫咪日常00013-",
+  "baseImage": "templates/img/cqbq_a2c614aba7e7c4c22007.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "猫咪日常",
+    "猫",
+    "猫咪",
+    "日常",
+    "可爱"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "a2c614aba7e7c4c22007",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/245d35c995d81cb5ff6394af48cb48439269d2c8fc1ba1beb57427eb1d069369.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

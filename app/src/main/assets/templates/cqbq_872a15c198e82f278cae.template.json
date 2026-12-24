@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_872a15c198e82f278cae",
+  "name": "同福客栈·同福客栈00003-",
+  "baseImage": "templates/img/cqbq_872a15c198e82f278cae.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "同福客栈",
+    "武林外传",
+    "佟掌柜",
+    "搞笑"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "872a15c198e82f278cae",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/d23734ac0c26c184069edbefd92ebc6074a9cacde26540518f2bb169ad749c8f.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

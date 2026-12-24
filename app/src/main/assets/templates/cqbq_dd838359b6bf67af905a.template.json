@@ -1,0 +1,37 @@
+{
+  "id": "cqbq_dd838359b6bf67af905a",
+  "name": "全是心心·心心00003-狗狗",
+  "baseImage": "templates/img/cqbq_dd838359b6bf67af905a.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "全是心心",
+    "心心",
+    "爱心",
+    "喜欢",
+    "表白"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "dd838359b6bf67af905a",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/a696ff4a338d9c5a180de5686924184dbcd78ddad8adb168e9b215d4d9184b4d.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

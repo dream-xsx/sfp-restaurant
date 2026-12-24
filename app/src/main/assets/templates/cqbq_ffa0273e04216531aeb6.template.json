@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_ffa0273e04216531aeb6",
+  "name": "打电话·打电话00026-妈",
+  "baseImage": "templates/img/cqbq_ffa0273e04216531aeb6.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.012,
+        0.96,
+        0.1747
+      ],
+      "maxChars": 28,
+      "defaultStyle": "classic",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "打电话",
+    "喂",
+    "联系"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "ffa0273e04216531aeb6",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/3322b2eb340add6c765f3bb05e92ac74be4a04a029ac9000e402350eac1deba2.png",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0,
+    "fill": "#FFFFFF"
+  }
+}

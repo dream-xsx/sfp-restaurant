@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_ea10bae1f42820a5eca5",
+  "name": "鸽子·鸽子00003-我已",
+  "baseImage": "templates/img/cqbq_ea10bae1f42820a5eca5.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "鸽子",
+    "咕咕咕",
+    "放鸽子"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "ea10bae1f42820a5eca5",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/43cbb30a36b6cd60da76a9d2e1c607a24c866a06ec4ed1356dc9fd29de2792fd.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

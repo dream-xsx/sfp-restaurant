@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_d4161cdf92bf2ebbb3ab",
+  "name": "柯南·柯南00018-放心",
+  "baseImage": "templates/img/cqbq_d4161cdf92bf2ebbb3ab.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "柯南",
+    "名侦探",
+    "推理"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "d4161cdf92bf2ebbb3ab",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/d8f91b3ebe52f471eba4f38a90c8b6cbd4630bcc348fb51978ecaf21d72eb917.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

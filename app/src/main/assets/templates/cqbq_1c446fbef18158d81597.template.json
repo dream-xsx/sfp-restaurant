@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_1c446fbef18158d81597",
+  "name": "鹦鹉·鹦鹉00018-鹦鹉",
+  "baseImage": "templates/img/cqbq_1c446fbef18158d81597.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "鹦鹉",
+    "鸟",
+    "学舌"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "1c446fbef18158d81597",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/af76cf572d6eb565570f7ae0c17319debdef2c252cee1be9d603d025116267a3.png",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

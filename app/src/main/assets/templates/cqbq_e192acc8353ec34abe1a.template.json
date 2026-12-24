@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_e192acc8353ec34abe1a",
+  "name": "乌龟·乌龟00019-龟头",
+  "baseImage": "templates/img/cqbq_e192acc8353ec34abe1a.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "乌龟",
+    "龟",
+    "慢"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "e192acc8353ec34abe1a",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/67cef559efa0a07c3f668a21ea9efcf1144ff4b2010dc8c639436a2f0641cc7e.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

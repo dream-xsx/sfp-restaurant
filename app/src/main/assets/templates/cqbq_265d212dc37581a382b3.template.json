@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_265d212dc37581a382b3",
+  "name": "猫和老鼠·猫和老鼠00033-",
+  "baseImage": "templates/img/cqbq_265d212dc37581a382b3.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "猫和老鼠",
+    "汤姆",
+    "杰瑞",
+    "搞笑"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "265d212dc37581a382b3",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/65b1af7bd89bd13341c8a9ed254c7b1ed2aaddec4d14e4e50c1cacb2943db5d7.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

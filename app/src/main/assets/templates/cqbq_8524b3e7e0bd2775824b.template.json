@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_8524b3e7e0bd2775824b",
+  "name": "斗图之王·斗图之王",
+  "baseImage": "templates/img/cqbq_8524b3e7e0bd2775824b.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "斗图之王",
+    "斗图",
+    "表情包"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "8524b3e7e0bd2775824b",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/f99ed78b802a5862a5845d0d0e926c642e78f4baa172d20c97a181937a18dd49.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_c61b100c59bc9c7663e8",
+  "name": "罗翔·罗翔00012-小伙",
+  "baseImage": "templates/img/cqbq_c61b100c59bc9c7663e8.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "罗翔",
+    "张三",
+    "普法",
+    "段子"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "c61b100c59bc9c7663e8",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/589992e729222034ae8a9ec64f9c74219d65a52b99fc572801e557f0fb180b0e.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

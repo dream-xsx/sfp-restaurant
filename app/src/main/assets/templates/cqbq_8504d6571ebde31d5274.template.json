@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_8504d6571ebde31d5274",
+  "name": "小猪佩奇·小猪佩奇00021-",
+  "baseImage": "templates/img/cqbq_8504d6571ebde31d5274.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "小猪佩奇",
+    "佩奇",
+    "可爱"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "8504d6571ebde31d5274",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/f83d0056515165c81879935632491b4d2afcc1692abf87848dc8402636d74b6c.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "id": "cqbq_e62810266559936f9666",
+  "name": "全是心心·心心00016-黑人",
+  "baseImage": "templates/img/cqbq_e62810266559936f9666.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "全是心心",
+    "心心",
+    "爱心",
+    "喜欢",
+    "表白"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "e62810266559936f9666",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/708121b5f510bfa0f2cc2d3ca8510e1ec1cfe8b7ec9d298f8f31db8f0deac59c.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

@@ -249,6 +249,205 @@
         "害羞",
         "脸红"
       ]
+    },
+    {
+      "templateId": "cqbq_2335690b5c1707749e9c",
+      "label": "狗-愣住",
+      "tags": [
+        "狗",
+        "修勾",
+        "无语"
+      ]
+    },
+    {
+      "templateId": "cqbq_08aacdc3faca105d8835",
+      "label": "狗-真让人无语",
+      "tags": [
+        "狗",
+        "修勾",
+        "无语"
+      ]
+    },
+    {
+      "templateId": "cqbq_1c810b2474b41ce65cdc",
+      "label": "狗-捏脸",
+      "tags": [
+        "狗",
+        "修勾",
+        "可爱"
+      ]
+    },
+    {
+      "templateId": "cqbq_17d946979dc63754b08e",
+      "label": "罗翔-张三",
+      "tags": [
+        "罗翔",
+        "张三",
+        "普法"
+      ]
+    },
+    {
+      "templateId": "cqbq_1e3461337d591475b9cf",
+      "label": "罗翔-吵架",
+      "tags": [
+        "罗翔",
+        "张三",
+        "搞笑"
+      ]
+    },
+    {
+      "templateId": "cqbq_0338b95b3f7fcdd52390",
+      "label": "奥特曼-哇",
+      "tags": [
+        "奥特曼",
+        "光之国"
+      ]
+    },
+    {
+      "templateId": "cqbq_11d714df5cf73b9acbc8",
+      "label": "奥特曼-这",
+      "tags": [
+        "奥特曼",
+        "搞笑"
+      ]
+    },
+    {
+      "templateId": "cqbq_09cdafdc00cec45fef0f",
+      "label": "柯南-滑稽",
+      "tags": [
+        "柯南",
+        "推理",
+        "搞笑"
+      ]
+    },
+    {
+      "templateId": "cqbq_37b5adb5cac9109ca68f",
+      "label": "柯南-鄙视",
+      "tags": [
+        "柯南",
+        "鄙视"
+      ]
+    },
+    {
+      "templateId": "cqbq_07f5dc763c389c055259",
+      "label": "甄嬛传-你",
+      "tags": [
+        "甄嬛传",
+        "宫斗"
+      ]
+    },
+    {
+      "templateId": "cqbq_263a947290680f050477",
+      "label": "甄嬛传-整",
+      "tags": [
+        "甄嬛传",
+        "宫斗"
+      ]
+    },
+    {
+      "templateId": "cqbq_0eed6e202dc694feb265",
+      "label": "同福客栈-佟掌柜",
+      "tags": [
+        "同福客栈",
+        "武林外传"
+      ]
+    },
+    {
+      "templateId": "cqbq_1837f412911943896b63",
+      "label": "同福客栈-搞笑",
+      "tags": [
+        "同福客栈",
+        "搞笑"
+      ]
+    },
+    {
+      "templateId": "cqbq_1c148d55222424f2ebe3",
+      "label": "黑人抬棺-专业团队",
+      "tags": [
+        "黑人抬棺",
+        "专业团队"
+      ]
+    },
+    {
+      "templateId": "cqbq_2a8c7022bd0baae85738",
+      "label": "黑人抬棺-抬走",
+      "tags": [
+        "黑人抬棺",
+        "搞笑"
+      ]
+    },
+    {
+      "templateId": "cqbq_07945d82ca3159b97a48",
+      "label": "心心-表白",
+      "tags": [
+        "全是心心",
+        "爱心",
+        "表白"
+      ]
+    },
+    {
+      "templateId": "cqbq_0b930e51271228b83ad7",
+      "label": "心心-喜欢",
+      "tags": [
+        "全是心心",
+        "喜欢"
+      ]
+    },
+    {
+      "templateId": "cqbq_01b477865f5adfd36637",
+      "label": "杰尼龟-我",
+      "tags": [
+        "杰尼龟",
+        "宝可梦"
+      ]
+    },
+    {
+      "templateId": "cqbq_0cb6e421560f00cfb583",
+      "label": "杰尼龟-憨",
+      "tags": [
+        "杰尼龟",
+        "可爱"
+      ]
+    },
+    {
+      "templateId": "cqbq_584e7852b7c0d3775450",
+      "label": "马保国-闪电五连鞭",
+      "tags": [
+        "马保国",
+        "鬼畜"
+      ]
+    },
+    {
+      "templateId": "cqbq_396094dd8844dc460e87",
+      "label": "黑神话悟空-悟空",
+      "tags": [
+        "黑神话悟空",
+        "悟空"
+      ]
+    },
+    {
+      "templateId": "cqbq_670fe64034f877f07b2f",
+      "label": "姚明-笑脸",
+      "tags": [
+        "姚明",
+        "表情包三巨头"
+      ]
+    },
+    {
+      "templateId": "cqbq_34198e7e684ded8316c3",
+      "label": "猪-问号",
+      "tags": [
+        "猪",
+        "问号"
+      ]
+    },
+    {
+      "templateId": "cqbq_2bd92c1827b830ace6ab",
+      "label": "斗图之王",
+      "tags": [
+        "斗图",
+        "表情包"
+      ]
     }
   ]
 }

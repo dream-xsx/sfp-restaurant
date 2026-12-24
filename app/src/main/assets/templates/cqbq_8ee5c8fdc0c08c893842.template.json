@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_8ee5c8fdc0c08c893842",
+  "name": "滑稽大佬·滑稽大佬00066-",
+  "baseImage": "templates/img/cqbq_8ee5c8fdc0c08c893842.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "滑稽大佬",
+    "滑稽",
+    "搞笑",
+    "阴险"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "8ee5c8fdc0c08c893842",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/a17743e9fc3f694c6628079dea05fa8c4e0d365251265585d715d080fcd44b31.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

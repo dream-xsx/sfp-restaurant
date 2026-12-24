@@ -1,0 +1,38 @@
+{
+  "id": "cqbq_1bee290817231dc3ec46",
+  "name": "Panda金馆长熊猫·金馆长熊猫0028",
+  "baseImage": "templates/img/cqbq_1bee290817231dc3ec46.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "Panda金馆长熊猫",
+    "熊猫头",
+    "斗图",
+    "无语",
+    "嘲讽",
+    "搞笑"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "1bee290817231dc3ec46",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/fc6d15bca0570eac96309b3702bac38719a538adc0d6e5dff99cd0beb9ff0a7f.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

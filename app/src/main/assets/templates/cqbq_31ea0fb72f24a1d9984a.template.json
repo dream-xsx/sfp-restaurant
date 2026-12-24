@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_31ea0fb72f24a1d9984a",
+  "name": "哆啦A梦·哆啦A梦00011-",
+  "baseImage": "templates/img/cqbq_31ea0fb72f24a1d9984a.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "哆啦A梦",
+    "机器猫",
+    "蓝胖子"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "31ea0fb72f24a1d9984a",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/eb941edf421e9e77fc94ae44ecc16669921e7c83bbdab9ba06e70f9cb5d05e94.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

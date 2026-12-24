@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_c0e3791a306dc2ac4047",
+  "name": "奥特曼·奥特曼00011-平",
+  "baseImage": "templates/img/cqbq_c0e3791a306dc2ac4047.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "奥特曼",
+    "光之国",
+    "打怪兽"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "c0e3791a306dc2ac4047",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/2e660581d0530b0b5b17e3c69db3f157514a0fc4d80ddd0803588d3261c51891.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

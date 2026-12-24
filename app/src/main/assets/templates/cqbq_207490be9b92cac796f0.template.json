@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_207490be9b92cac796f0",
+  "name": "打电话·打电话00032-喂",
+  "baseImage": "templates/img/cqbq_207490be9b92cac796f0.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8653,
+        0.96,
+        0.988
+      ],
+      "maxChars": 28,
+      "defaultStyle": "classic",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "打电话",
+    "喂",
+    "联系"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "207490be9b92cac796f0",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/ffd3714aa3f09b53a4be25e831f3a6ff83681cbd667b5e551b4df408fb1d839f.png",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0,
+    "fill": "#FFFFFF"
+  }
+}

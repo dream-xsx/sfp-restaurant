@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_92bb27ac4f12f337127b",
+  "name": "奥特曼·奥特曼00022-喵",
+  "baseImage": "templates/img/cqbq_92bb27ac4f12f337127b.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "奥特曼",
+    "光之国",
+    "打怪兽"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "92bb27ac4f12f337127b",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/45712e5a86841d6bf67c4b839cf9f86c488f4e5c7ce4f615591a22d12456ceb6.png",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

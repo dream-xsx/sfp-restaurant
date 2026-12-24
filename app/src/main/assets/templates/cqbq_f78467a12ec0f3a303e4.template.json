@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_f78467a12ec0f3a303e4",
+  "name": "猪·猪00006-我觉得",
+  "baseImage": "templates/img/cqbq_f78467a12ec0f3a303e4.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "猪",
+    "小猪",
+    "搞笑"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "f78467a12ec0f3a303e4",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/b1b8a34cc1618c0394f44ab34811231dad3aa7e85b36de36e29602b29eade7b4.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

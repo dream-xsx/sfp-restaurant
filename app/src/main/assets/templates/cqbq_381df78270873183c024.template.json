@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_381df78270873183c024",
+  "name": "黑神话悟空·黑神话悟空00019",
+  "baseImage": "templates/img/cqbq_381df78270873183c024.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "黑神话悟空",
+    "悟空",
+    "猴子",
+    "游戏"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "381df78270873183c024",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/c63a8c4afce240f91ca4b1d458f5a71e78730b1df210c3bb342f9ded902bf6b9.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

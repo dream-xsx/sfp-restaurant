@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_edd45a84c5616b4af428",
+  "name": "杰尼龟·杰尼龟00004-憨",
+  "baseImage": "templates/img/cqbq_edd45a84c5616b4af428.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "杰尼龟",
+    "宝可梦",
+    "龟",
+    "可爱"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "edd45a84c5616b4af428",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/3093d29f44d957a36fbcc8efbcef6502c4a96f65d4861c0cd14dbc4cdb3ac847.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

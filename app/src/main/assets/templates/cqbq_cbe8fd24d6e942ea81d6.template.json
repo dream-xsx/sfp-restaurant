@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_cbe8fd24d6e942ea81d6",
+  "name": "鲁迅·鲁迅00011-我实",
+  "baseImage": "templates/img/cqbq_cbe8fd24d6e942ea81d6.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "鲁迅",
+    "没说过",
+    "名言"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "cbe8fd24d6e942ea81d6",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/a84a98b2170a3748f189da744c2bc036d378c7287660ea841c54eb73e15e3c81.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_d6c3559381244d5fd21d",
+  "name": "甄嬛传·甄嬛传00019-睡",
+  "baseImage": "templates/img/cqbq_d6c3559381244d5fd21d.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "甄嬛传",
+    "宫斗",
+    "娘娘"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "d6c3559381244d5fd21d",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/6c566f69e24906ed97d1a9fe7cfc215e9de4c4f6a0b6ac0f4faccaaff1f6ea73.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

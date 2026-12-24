@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_12e3186d8e6e94486053",
+  "name": "狗·狗00031-好了你",
+  "baseImage": "templates/img/cqbq_12e3186d8e6e94486053.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "狗",
+    "修勾",
+    "狗狗",
+    "可爱"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "12e3186d8e6e94486053",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/55d8f1fc1e9aed67c2f91f8ea9a088ef3b86d010b52eda35e957f843186b69b4.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

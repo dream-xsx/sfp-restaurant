@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_612d7362cfb9fbfb47ef",
+  "name": "狗·狗00006-大家都",
+  "baseImage": "templates/img/cqbq_612d7362cfb9fbfb47ef.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "狗",
+    "修勾",
+    "狗狗",
+    "可爱"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "612d7362cfb9fbfb47ef",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/4219022eab6acd3085bec784e7425e808cb6c7c76854bbfe3c80c150ca3c0561.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

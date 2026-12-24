@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_1f6d7f614e2d04ca9dc4",
+  "name": "鸽子·00022鸽子-今晚",
+  "baseImage": "templates/img/cqbq_1f6d7f614e2d04ca9dc4.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "鸽子",
+    "咕咕咕",
+    "放鸽子"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "1f6d7f614e2d04ca9dc4",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/f3563b0f9aba8122ddbf2f8a12cce2d35aa1ab25529331515631d5ce494e661e.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

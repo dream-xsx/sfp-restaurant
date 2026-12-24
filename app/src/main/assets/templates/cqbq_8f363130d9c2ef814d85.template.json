@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_8f363130d9c2ef814d85",
+  "name": "罗翔·罗翔00031-精神",
+  "baseImage": "templates/img/cqbq_8f363130d9c2ef814d85.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "罗翔",
+    "张三",
+    "普法",
+    "段子"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "8f363130d9c2ef814d85",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/e9b396cb4a6adf6c61f7702f7ceab530f6fead9b3b7c9320f35c6e921f48ea3c.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

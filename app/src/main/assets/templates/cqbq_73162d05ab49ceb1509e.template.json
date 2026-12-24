@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_73162d05ab49ceb1509e",
+  "name": "狗·狗00016-一脸平",
+  "baseImage": "templates/img/cqbq_73162d05ab49ceb1509e.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "狗",
+    "修勾",
+    "狗狗",
+    "可爱"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "73162d05ab49ceb1509e",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/4065d5d3be0978b18046400394fcaea12630b43ea16cd92c733d99d1ff7c6a04.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

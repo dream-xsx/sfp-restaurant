@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_017f33b1ff44c4d4653c",
+  "name": "打电话·打电话00036-爱",
+  "baseImage": "templates/img/cqbq_017f33b1ff44c4d4653c.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.012,
+        0.96,
+        0.2813
+      ],
+      "maxChars": 28,
+      "defaultStyle": "classic",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "打电话",
+    "喂",
+    "联系"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "017f33b1ff44c4d4653c",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/31a17dd2bd810319407ebbcf8d0996ad4ac8ba6e2396a915a872acbbaf77b69e.png",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0,
+    "fill": "#FFFFFF"
+  }
+}

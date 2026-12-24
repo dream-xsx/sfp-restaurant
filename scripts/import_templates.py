@@ -68,6 +68,42 @@ CATEGORY_TAGS = {
     "程序员": ["程序员", "代码", "打工人", "加班"],
     "打电话": ["打电话", "喂", "联系"],
     "表情符号": ["表情", "emoji", "符号"],
+    # ---- V3.8 批量扩充分类 ----
+    "狗": ["狗", "修勾", "狗狗", "可爱"],
+    "猪": ["猪", "小猪", "搞笑"],
+    "小猪佩奇": ["小猪佩奇", "佩奇", "可爱"],
+    "仓鼠": ["仓鼠", "可爱", "卖萌"],
+    "熊本熊": ["熊本熊", "熊", "搞笑"],
+    "开心鸭": ["开心鸭", "鸭子", "开心", "搞笑"],
+    "假笑男孩": ["假笑男孩", "假笑", "尴尬", "微笑"],
+    "可爱男孩纸": ["男孩", "可爱", "卖萌"],
+    "苏大强": ["苏大强", "都挺好", "作爹", "搞笑"],
+    "罗翔": ["罗翔", "张三", "普法", "段子"],
+    "马保国": ["马保国", "闪电五连鞭", "搞笑", "鬼畜"],
+    "奥特曼": ["奥特曼", "光之国", "打怪兽"],
+    "柯南": ["柯南", "名侦探", "推理"],
+    "海绵宝宝": ["海绵宝宝", "派大星", "搞笑"],
+    "杰尼龟": ["杰尼龟", "宝可梦", "龟", "可爱"],
+    "皮卡丘": ["皮卡丘", "宝可梦", "可爱"],
+    "姚明": ["姚明", "表情包三巨头", "笑脸", "篮球"],
+    "张学友": ["张学友", "表情包三巨头", "食屎啦"],
+    "鲁迅": ["鲁迅", "没说过", "名言"],
+    "胖虎": ["胖虎", "哆啦A梦", "搞笑"],
+    "鹦鹉": ["鹦鹉", "鸟", "学舌"],
+    "乌龟": ["乌龟", "龟", "慢"],
+    "鸽子": ["鸽子", "咕咕咕", "放鸽子"],
+    "斗图之王": ["斗图", "斗图之王", "表情包"],
+    "全是心心": ["心心", "爱心", "喜欢", "表白"],
+    "火柴人": ["火柴人", "小人", "搞怪"],
+    "猫咪日常": ["猫", "猫咪", "日常", "可爱"],
+    "哆啦A梦": ["哆啦A梦", "机器猫", "蓝胖子"],
+    "黑神话悟空": ["黑神话悟空", "悟空", "猴子", "游戏"],
+    "蔡徐坤": ["蔡徐坤", "鸡你太美", "篮球", "梗"],
+    "甄嬛传": ["甄嬛传", "宫斗", "娘娘"],
+    "同福客栈": ["同福客栈", "武林外传", "佟掌柜", "搞笑"],
+    "旅行青蛙": ["旅行青蛙", "青蛙", "佛系"],
+    "饮茶哥": ["饮茶哥", "饮茶", "搞笑"],
+    "黑人抬棺": ["黑人抬棺", "抬棺", "专业团队"],
 }
 
 _IMG_EXT = (".jpg", ".jpeg", ".png", ".webp")
@@ -115,13 +151,20 @@ def clean_title(title: str) -> str:
 
 
 def tags_for(title: str) -> list[str]:
-    for key, extra in CATEGORY_TAGS.items():
-        if key in title or clean_title(title) == key or key.startswith(clean_title(title)):
-            out = [clean_title(title)]
-            out.extend(extra)
-            # 去重保序
-            return list(dict.fromkeys(out))
-    return [clean_title(title)]
+    """分类标签：第一个元素用作「分类名」（用于按分类浏览），后面是语义标签（用于搜索）。"""
+    ct = clean_title(title)
+    label, extra = ct, None
+    if ct in CATEGORY_TAGS:
+        extra = CATEGORY_TAGS[ct]
+    else:
+        for key, val in CATEGORY_TAGS.items():
+            if key in title or key in ct or ct in key:
+                label, extra = key, val
+                break
+    out = [label]
+    if extra:
+        out.extend(extra)
+    return list(dict.fromkeys(out))
 
 
 def clean_label(label: str, fallback_idx: int) -> str:
@@ -300,7 +343,7 @@ def source_chinesebqb(plan: list[tuple[str | None, int | None]], dry_run: bool, 
                 if not rel:
                     continue
                 try:
-                    raw = http_get(CQBQ_BASE + rel, timeout=25, retries=1)
+                    raw = http_get(CQBQ_BASE + rel, timeout=8, retries=0)
                     used = CQBQ_BASE + rel
                     break
                 except Exception as e:  # noqa: BLE001
@@ -340,6 +383,7 @@ def source_chinesebqb(plan: list[tuple[str | None, int | None]], dry_run: bool, 
             count += 1
             if len(res.templates) % 20 == 0:
                 log(f"[chinesebqb] 已准备 {len(res.templates)} 套模板（当前分类 {ct}）")
+        log(f"[chinesebqb] 分类 {ct} 完成（已收集 {len(res.templates)} 套）")
 
 
 def source_meme_github(ids: list[str] | None, dry_run: bool, res: SourceResult) -> None:

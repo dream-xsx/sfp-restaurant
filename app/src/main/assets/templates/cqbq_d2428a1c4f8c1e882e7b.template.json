@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_d2428a1c4f8c1e882e7b",
+  "name": "柯南·柯南00017-还不",
+  "baseImage": "templates/img/cqbq_d2428a1c4f8c1e882e7b.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "柯南",
+    "名侦探",
+    "推理"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "d2428a1c4f8c1e882e7b",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/f339b3eb1f3f18552b0b5853521cefe79804c276b00e9cbfaf6a518888a00a01.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

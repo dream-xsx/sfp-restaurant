@@ -1,0 +1,35 @@
+{
+  "id": "cqbq_3e60032693604c90238a",
+  "name": "奥特曼·奥特曼00035-桥",
+  "baseImage": "templates/img/cqbq_3e60032693604c90238a.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "奥特曼",
+    "光之国",
+    "打怪兽"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "3e60032693604c90238a",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/eaf1f7c899602e277396ef6c6e3b72a4ef51b66a27786a0c8343556fa2f321a8.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

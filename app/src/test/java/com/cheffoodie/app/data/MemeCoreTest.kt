@@ -80,7 +80,7 @@ class MemeCoreTest {
     fun assets_importedTemplates_validAndCount() {
         val dir = assetsDir("templates")
         val files = dir.listFiles { f -> f.name.endsWith(".template.json") }?.sortedBy { it.name }.orEmpty()
-        assertTrue("模板数量应在 200–300 之间，实际 ${files.size}", files.size in 200..300)
+        assertTrue("模板数量应在 800–1700 之间，实际 ${files.size}", files.size in 800..1700)
         for (f in files) {
             val t = MemeParser.parseTemplate(f.readText(Charsets.UTF_8)) ?: fail("模板解析失败 ${f.name}").let { return }
             assertTrue("${f.name} 缺 license", t.license.isNotBlank())
@@ -95,7 +95,7 @@ class MemeCoreTest {
         val dir = assetsDir("stickers")
         val pack = MemeParser.parseHotPack(File(dir, "hot_pack.json").readText(Charsets.UTF_8))
         assertTrue(pack.updatedAt.isNotBlank())
-        assertTrue("hot_pack 至少 20 条，实际 ${pack.items.size}", pack.items.size >= 20)
+        assertTrue("hot_pack 至少 40 条，实际 ${pack.items.size}", pack.items.size >= 40)
         val ids = assetsDir("templates").listFiles { f -> f.name.endsWith(".template.json") }
             .orEmpty().map { it.name.removeSuffix(".template.json") }.toSet()
         for (it in pack.items) {

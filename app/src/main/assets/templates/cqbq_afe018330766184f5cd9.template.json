@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_afe018330766184f5cd9",
+  "name": "罗翔·罗翔00032-我敢",
+  "baseImage": "templates/img/cqbq_afe018330766184f5cd9.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "罗翔",
+    "张三",
+    "普法",
+    "段子"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "afe018330766184f5cd9",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/4681ee2c6b9b973c5e509032a350052c6faaaa8c0a3c15d82fa8c161e99cc659.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

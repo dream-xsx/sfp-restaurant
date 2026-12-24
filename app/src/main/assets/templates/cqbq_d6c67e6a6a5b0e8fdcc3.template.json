@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_d6c67e6a6a5b0e8fdcc3",
+  "name": "马保国·马保国00005-啊",
+  "baseImage": "templates/img/cqbq_d6c67e6a6a5b0e8fdcc3.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "马保国",
+    "闪电五连鞭",
+    "搞笑",
+    "鬼畜"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "d6c67e6a6a5b0e8fdcc3",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/b7217c30e1736cd8981771eacbff3d71555ccfd18d4c86c2528f212f32524179.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}

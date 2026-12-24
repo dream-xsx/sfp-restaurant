@@ -1,0 +1,36 @@
+{
+  "id": "cqbq_2e7fee6358e7503dc555",
+  "name": "开心鸭·开心鸭00012-冲",
+  "baseImage": "templates/img/cqbq_2e7fee6358e7503dc555.webp",
+  "slots": [
+    {
+      "id": "caption",
+      "type": "text",
+      "rect": [
+        0.04,
+        0.8175,
+        0.96,
+        0.9762
+      ],
+      "maxChars": 34,
+      "defaultStyle": "caption_bar",
+      "maxLines": 2,
+      "zIndex": 1
+    }
+  ],
+  "tags": [
+    "开心鸭",
+    "鸭子",
+    "开心",
+    "搞笑"
+  ],
+  "source": "chinesebqb",
+  "sourceItemId": "2e7fee6358e7503dc555",
+  "sourceUrl": "https://zhaoolee.com/ChineseBQB/media/9e947de696654a2c104b7757b2656f14f338af68f31ad207e0d9a2db0499d6b6.jpg",
+  "license": "ChineseBQB open data (https://github.com/zhaoolee/ChineseBQB): README 声明表情包图片和标注数据完全开源；图片版权归原作者所有，仅作学习交流与个人非商业使用",
+  "canvas": {
+    "extendTop": 0,
+    "extendBottom": 0.26,
+    "fill": "#FFFFFF"
+  }
+}
