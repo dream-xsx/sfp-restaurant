@@ -333,7 +333,7 @@ fun ChatScreen(vm: AppViewModel) {
                 onEmoji = { e -> if (draft.length < 490) vm.chatDraft = draft + e },
                 onClose = { panel = "" },
                 // 键盘没出来时固定高度；在面板里打字时占满键盘以上的全部空间，内容可滚动也不被遮
-                modifier = if (imeVisible) Modifier.weight(1f) else Modifier.height(352.dp)
+                modifier = if (imeVisible) Modifier.weight(1f) else Modifier.height(380.dp)
             )
         }
 

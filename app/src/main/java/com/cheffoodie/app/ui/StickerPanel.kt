@@ -102,8 +102,11 @@ private val DIY_EXAMPLES = listOf(
 private const val PAGE = 36
 private const val DIY_PAGE = 12
 
-/** 面板默认高度（键盘没出来时）：三列缩略图露出近两行，又不至于把聊天记录挤没 */
-private val PANEL_HEIGHT = 352.dp
+/** 面板默认高度（键盘没出来时）：五列纯图，去掉文字后一屏能露出更多表情 */
+private val PANEL_HEIGHT = 380.dp
+
+/** 每行几张表情（纯图无标题，5 列更紧凑） */
+private const val GRID_COLS = 5
 
 @Composable
 fun StickerPanel(
@@ -330,6 +333,10 @@ private fun RealResults(
         var page by remember { mutableStateOf(1) }
         val shown = minOf(total, page * PAGE)
         val gridState = rememberLazyGridState()
+        // 隐藏状态变化时回到顶部：保证「已隐藏」入口条立即可见（否则 Lazy 会锚定原首项把它顶到屏幕外）
+        LaunchedEffect(hiddenN, hiddenC) {
+            if (hiddenN > 0 || hiddenC > 0) gridState.scrollToItem(0)
+        }
         val nearBottom by remember {
             derivedStateOf {
                 val info = gridState.layoutInfo
@@ -343,12 +350,12 @@ private fun RealResults(
         // 最近用过：发完一张要刷新这里；被隐藏的也不显示
         val recent = vm.recentStickers.mapNotNull { hub.byId(it) }.filter { !vm.isStickerHidden(it) }
         LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
+            columns = GridCells.Fixed(GRID_COLS),
             state = gridState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             if (hiddenN > 0 || hiddenC > 0) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "hidden-entry") {
@@ -364,7 +371,7 @@ private fun RealResults(
                     Spacer(Modifier.width(4.dp))
                     Text("网络热门表情包", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
                     Spacer(Modifier.width(6.dp))
-                    Text("$total 张 · 点图发 · 长按可隐藏", fontSize = 10.sp, color = Tokens.InkFaint, maxLines = 1)
+                    Text("$total 张 · 点图发 · 长按收藏 / 隐藏", fontSize = 10.sp, color = Tokens.InkFaint, maxLines = 1)
                 }
             }
             items(shown, key = { list[it].id }) { i ->
@@ -372,7 +379,7 @@ private fun RealResults(
             }
             item(span = { GridItemSpan(maxLineSpan) }, key = "hot-footer") {
                 if (shown < total) FooterHint("继续下滑，自动加载更多（$shown/$total）")
-                else FooterHint("已加载全部 $total 张表情 · 长按表情可隐藏 · 也可以在搜索框输入一句话合成")
+                else FooterHint("已加载全部 $total 张表情 · 长按表情可收藏 / 保存 / 隐藏")
             }
         }
         if (showHidden) HiddenManagerDialog(vm) { showHidden = false }
@@ -443,12 +450,12 @@ private fun RealResults(
         if (nearBottom && shown < h.size) page++
     }
     LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
+        columns = GridCells.Fixed(GRID_COLS),
         state = gridState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "result-header") {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
@@ -468,7 +475,7 @@ private fun RealResults(
         }
         item(span = { GridItemSpan(maxLineSpan) }, key = "result-footer") {
             if (shown < h.size) FooterHint("继续下滑，自动加载更多（$shown/${h.size}）")
-            else FooterHint("已加载全部 ${h.size} 张 · 不满意可以切到「合成表情」自己合")
+            else FooterHint("已加载全部 ${h.size} 张 · 长按可收藏 / 保存 · 不满意可以切到「合成表情」自己合")
         }
     }
 }
@@ -525,105 +532,68 @@ private fun HotCard(
     val fav = vm.isFavorite("hot:${s.id}")
     var menu by remember { mutableStateOf(false) }
     Box {
-    Column(
-        Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Tokens.SurfaceWarm)
-            .combinedClickable(
-                onClick = {
-                    vm.markStickerUsed(s.id)
-                    vm.sendStickerAsset(s.assetPath, s.title)
-                },
-                onLongClick = { menu = true }
-            )
-            .padding(5.dp)
-    ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.06f), contentAlignment = Alignment.Center) {
-            StickerThumb(s.assetPath, Modifier.fillMaxSize())
-            // 搜索时在左上角标出为什么推这张（命中词）
-            if (searching) {
-                val why = hit.reasons.firstOrNull { it != "标题" }
-                if (why != null) {
-                    Text(
-                        why,
-                        fontSize = 8.5.sp,
-                        color = Tokens.Green,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .clip(RoundedCornerShape(Tokens.RPill))
-                            .background(Tokens.GreenSoft.copy(alpha = 0.94f))
-                            .padding(horizontal = 5.dp, vertical = 2.dp)
-                    )
-                }
-            }
-            // 收藏：下次在「收藏」页签里直接发
-            CardAction(
-                text = if (fav) "♥" else "♡",
-                tint = if (fav) Tokens.Tomato else Tokens.InkSoft,
-                modifier = Modifier.align(Alignment.TopEnd)
-            ) { vm.toggleHotFavorite(s) }
-            // 保存到系统相册
-            CardAction(
-                text = "↓",
-                tint = Tokens.InkSoft,
-                modifier = Modifier.align(Alignment.BottomEnd)
-            ) {
-                scope.launch {
-                    val bytes = withContext(Dispatchers.IO) { StickerHub.get(ctx).assetBytes(s.assetPath) }
-                    if (bytes == null || bytes.isEmpty()) vm.notifySaved(false)
-                    else gallerySave(bytes, s.title, StickerSaver.mimeOf(s.assetPath))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(Tokens.SurfaceWarm)
+                .combinedClickable(
+                    onClick = {
+                        vm.markStickerUsed(s.id)
+                        vm.sendStickerAsset(s.assetPath, s.title)
+                    },
+                    onLongClick = { menu = true }
+                )
+                .padding(3.dp)
+        ) {
+            Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+                StickerThumb(s.assetPath, Modifier.fillMaxSize())
+                // 搜索时在左上角标出为什么推这张（命中词）
+                if (searching) {
+                    val why = hit.reasons.firstOrNull { it != "标题" }
+                    if (why != null) {
+                        Text(
+                            why,
+                            fontSize = 8.sp,
+                            color = Tokens.Green,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .clip(RoundedCornerShape(Tokens.RPill))
+                                .background(Tokens.GreenSoft.copy(alpha = 0.94f))
+                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                        )
+                    }
                 }
             }
         }
-        Text(
-            s.title,
-            fontSize = 9.5.sp,
-            color = Tokens.InkSoft,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp, bottom = 1.dp)
-        )
-    }
-    // 长按：用户自己把这张 / 这一类从表情库隐藏掉，可随时恢复
-    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-        DropdownMenuItem(
-            text = { Text("不显示这张", fontSize = 12.sp, color = Tokens.Ink) },
-            onClick = { menu = false; vm.hideSticker(s) }
-        )
-        DropdownMenuItem(
-            text = { Text("不显示「${s.cat}」整类", fontSize = 12.sp, color = Tokens.Ink) },
-            onClick = { menu = false; vm.hideStickerCategory(s.cat) }
-        )
-    }
-    }
-}
-
-/** 卡片右上/右下角的小圆按钮（♥ 收藏、↓ 保存）：白底半透明，盖在缩略图上不抢图 */
-@Composable
-private fun CardAction(
-    text: String,
-    tint: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier
-            .size(24.dp)
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.88f))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text,
-            fontSize = 13.sp,
-            lineHeight = 13.sp,
-            fontWeight = FontWeight.Bold,
-            color = tint,
-            maxLines = 1
-        )
+        // 长按菜单：收藏 / 保存 / 隐藏（平时不占卡片位置，一屏能放更多图）
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(if (fav) "取消收藏" else "收藏", fontSize = 12.sp, color = if (fav) Tokens.Tomato else Tokens.Ink) },
+                onClick = { menu = false; vm.toggleHotFavorite(s) }
+            )
+            DropdownMenuItem(
+                text = { Text("保存到相册", fontSize = 12.sp, color = Tokens.Ink) },
+                onClick = {
+                    menu = false
+                    scope.launch {
+                        val bytes = withContext(Dispatchers.IO) { StickerHub.get(ctx).assetBytes(s.assetPath) }
+                        if (bytes == null || bytes.isEmpty()) vm.notifySaved(false)
+                        else gallerySave(bytes, s.title, StickerSaver.mimeOf(s.assetPath))
+                    }
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("不显示这张", fontSize = 12.sp, color = Tokens.Ink) },
+                onClick = { menu = false; vm.hideSticker(s) }
+            )
+            DropdownMenuItem(
+                text = { Text("不显示「${s.cat}」整类", fontSize = 12.sp, color = Tokens.Ink) },
+                onClick = { menu = false; vm.hideStickerCategory(s.cat) }
+            )
+        }
     }
 }
 
@@ -714,12 +684,12 @@ private fun SynthResults(
 
     Column(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
+            columns = GridCells.Fixed(GRID_COLS),
             state = gridState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             items(count, key = { ordered[it].id }) { idx ->
                 val tpl = ordered[idx]
@@ -734,7 +704,7 @@ private fun SynthResults(
             }
             item(span = { GridItemSpan(maxLineSpan) }, key = "synth-footer") {
                 if (count < total) FooterHint("继续下滑，自动加载更多模板（$count/$total）")
-                else FooterHint("全部 $total 套模板都在这了 · 没选中就点「换一批」换个顺序")
+                else FooterHint("全部 $total 套模板都在这了 · 长按可收藏 / 保存 · 点「换一批」换个顺序")
             }
         }
 
@@ -800,6 +770,7 @@ private fun SynthResults(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SynthTile(
     vm: AppViewModel,
@@ -818,64 +789,62 @@ private fun SynthTile(
     }
     val favKey = vm.diyFavoriteKey(tpl.id, text)
     val fav = vm.isFavorite(favKey)
-    Column(
-        Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) Tokens.RedSoft else Tokens.SurfaceWarm)
-            .border(
-                if (selected) 2.dp else 1.dp,
-                if (selected) Tokens.Tomato else Tokens.Line.copy(alpha = 0.7f),
-                RoundedCornerShape(12.dp)
-            )
-            .clickable(onClick = onClick)
-            .padding(5.dp)
-    ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
-            val im = bmp
-            if (im != null) {
-                Image(
-                    bitmap = im,
-                    contentDescription = tpl.name,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (selected) Tokens.RedSoft else Tokens.SurfaceWarm)
+                .border(
+                    if (selected) 2.dp else 1.dp,
+                    if (selected) Tokens.Tomato else Tokens.Line.copy(alpha = 0.7f),
+                    RoundedCornerShape(10.dp)
                 )
-            } else {
-                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Tokens.SurfaceDeep))
-            }
-            if (selected) {
-                Box(
-                    Modifier.align(Alignment.TopStart).size(20.dp).clip(CircleShape).background(Tokens.Tomato),
-                    contentAlignment = Alignment.Center
-                ) { GlyphIcon(Glyph.Check, Color.White, size = 11.dp) }
-            }
-            // 收藏这套合成成品：下次在「收藏」里直接发，不用再输入一遍
-            CardAction(
-                text = if (fav) "♥" else "♡",
-                tint = if (fav) Tokens.Tomato else Tokens.InkSoft,
-                modifier = Modifier.align(Alignment.TopEnd)
-            ) { vm.toggleDiyFavorite(tpl, text) }
-            // 把这张成品存到系统相册
-            CardAction(
-                text = "↓",
-                tint = Tokens.InkSoft,
-                modifier = Modifier.align(Alignment.BottomEnd)
-            ) {
-                scope.launch {
-                    val res = withContext(Dispatchers.Default) { StickerMaker.render(ctx, tpl, text) }
-                    if (res == null) vm.notifySaved(false)
-                    else gallerySave(res.jpeg, "${tpl.name}_${text.take(10)}", "image/jpeg")
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = { menu = true }
+                )
+                .padding(3.dp)
+        ) {
+            Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+                val im = bmp
+                if (im != null) {
+                    Image(
+                        bitmap = im,
+                        contentDescription = tpl.name,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(7.dp)).background(Tokens.SurfaceDeep))
+                }
+                if (selected) {
+                    Box(
+                        Modifier.align(Alignment.TopStart).size(18.dp).clip(CircleShape).background(Tokens.Tomato),
+                        contentAlignment = Alignment.Center
+                    ) { GlyphIcon(Glyph.Check, Color.White, size = 10.dp) }
                 }
             }
         }
-        Text(
-            tpl.name,
-            fontSize = 9.5.sp,
-            color = if (selected) Tokens.Tomato else Tokens.InkSoft,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp, bottom = 1.dp)
-        )
+        // 长按菜单：收藏这套成品 / 存相册（平时不占卡片位置）
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(if (fav) "取消收藏" else "收藏", fontSize = 12.sp, color = if (fav) Tokens.Tomato else Tokens.Ink) },
+                onClick = { menu = false; vm.toggleDiyFavorite(tpl, text) }
+            )
+            DropdownMenuItem(
+                text = { Text("保存到相册", fontSize = 12.sp, color = Tokens.Ink) },
+                onClick = {
+                    menu = false
+                    scope.launch {
+                        val res = withContext(Dispatchers.Default) { StickerMaker.render(ctx, tpl, text) }
+                        if (res == null) vm.notifySaved(false)
+                        else gallerySave(res.jpeg, "${tpl.name}_${text.take(10)}", "image/jpeg")
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -905,7 +874,7 @@ private fun FavResults(
             Text("收藏夹还是空的", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
             Spacer(Modifier.height(4.dp))
             Text(
-                "在「全部表情」或「合成表情」里点图上的 ♡，聊天里长按表情包也能收藏；收过的会留在这，下次点一下直接发。",
+                "长按「全部表情」或「合成表情」里的表情，选「收藏」就能存到这；聊天里长按表情包也能收藏。收过的会留在这，下次点一下直接发。",
                 fontSize = 11.sp,
                 color = Tokens.InkFaint,
                 textAlign = TextAlign.Center,
@@ -926,63 +895,69 @@ private fun FavResults(
         }
         return
     }
-    val scope = rememberCoroutineScope()
     LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
+        columns = GridCells.Fixed(GRID_COLS),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "fav-header") {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp, bottom = 1.dp)) {
                 Text("♥", fontSize = 12.sp, color = Tokens.Tomato, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(4.dp))
                 Text("我的收藏", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Tokens.Ink)
                 Spacer(Modifier.width(6.dp))
-                Text("${favs.size} 张 · 点图直接发 · ♥ 取消收藏", fontSize = 10.sp, color = Tokens.InkFaint, maxLines = 1)
+                Text("${favs.size} 张 · 点图直接发 · 长按取消收藏 / 保存", fontSize = 10.sp, color = Tokens.InkFaint, maxLines = 1)
             }
         }
         items(favs.size, key = { favs[it].key }) { i ->
-            val f = favs[i]
-            Column(
-                Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Tokens.SurfaceWarm)
-                    .clickable {
+            FavCard(vm, favs[i], gallerySave)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FavCard(vm: AppViewModel, f: FavSticker, gallerySave: (ByteArray, String, String) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(Tokens.SurfaceWarm)
+                .combinedClickable(
+                    onClick = {
                         if (f.key.startsWith("hot:")) vm.markStickerUsed(f.id)
                         vm.sendStickerAsset(f.path, f.label)
-                    }
-                    .padding(5.dp)
-            ) {
-                Box(Modifier.fillMaxWidth().aspectRatio(1.06f), contentAlignment = Alignment.Center) {
-                    StickerThumb(f.path, Modifier.fillMaxSize())
-                    CardAction(
-                        text = "♥",
-                        tint = Tokens.Tomato,
-                        modifier = Modifier.align(Alignment.TopEnd)
-                    ) { vm.removeFavorite(f.key) }
-                    CardAction(
-                        text = "↓",
-                        tint = Tokens.InkSoft,
-                        modifier = Modifier.align(Alignment.BottomEnd)
-                    ) {
-                        scope.launch {
-                            val bytes = withContext(Dispatchers.IO) { StickerHub.get(ctx).assetBytes(f.path) }
-                            if (bytes == null || bytes.isEmpty()) vm.notifySaved(false)
-                            else gallerySave(bytes, f.label, StickerSaver.mimeOf(f.path))
-                        }
+                    },
+                    onLongClick = { menu = true }
+                )
+                .padding(3.dp)
+        ) {
+            Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+                StickerThumb(f.path, Modifier.fillMaxSize())
+            }
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text("取消收藏", fontSize = 12.sp, color = Tokens.Tomato) },
+                onClick = { menu = false; vm.removeFavorite(f.key) }
+            )
+            DropdownMenuItem(
+                text = { Text("保存到相册", fontSize = 12.sp, color = Tokens.Ink) },
+                onClick = {
+                    menu = false
+                    scope.launch {
+                        val bytes = withContext(Dispatchers.IO) { StickerHub.get(ctx).assetBytes(f.path) }
+                        if (bytes == null || bytes.isEmpty()) vm.notifySaved(false)
+                        else gallerySave(bytes, f.label, StickerSaver.mimeOf(f.path))
                     }
                 }
-                Text(
-                    f.label,
-                    fontSize = 9.5.sp,
-                    color = Tokens.InkSoft,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp, bottom = 1.dp)
-                )
-            }
+            )
         }
     }
 }
@@ -1159,12 +1134,12 @@ private fun OnlineSearchPane(
                     if (nearBottom && shown < hits.size) page++
                 }
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
+                    columns = GridCells.Fixed(GRID_COLS),
                     state = gridState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "online-header") {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
@@ -1180,7 +1155,7 @@ private fun OnlineSearchPane(
                     }
                     item(span = { GridItemSpan(maxLineSpan) }, key = "online-footer") {
                         if (shown < hits.size) FooterHint("继续下滑，自动加载更多（$shown/${hits.size}）")
-                        else FooterHint("已加载全部 ${hits.size} 张在线表情 · 点 ♡ 收藏后离线也能在「收藏」里发")
+                        else FooterHint("已加载全部 ${hits.size} 张在线表情 · 长按可收藏 / 保存，收藏后离线也能发")
                     }
                 }
             }
@@ -1188,6 +1163,7 @@ private fun OnlineSearchPane(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun OnlineCard(
     vm: AppViewModel,
@@ -1197,44 +1173,44 @@ private fun OnlineCard(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val fav = vm.isFavorite("online:${hit.item.path}")
-    Column(
-        Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Tokens.SurfaceWarm)
-            .clickable { vm.sendOnlineSticker(hit) }
-            .padding(5.dp)
-    ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.06f), contentAlignment = Alignment.Center) {
-            OnlineThumb(hit.item.url, Modifier.fillMaxSize())
-            Box(
-                Modifier.align(Alignment.TopStart).clip(RoundedCornerShape(Tokens.RPill))
-                    .background(Color.White.copy(alpha = 0.88f)).padding(horizontal = 5.dp, vertical = 2.dp)
-            ) { Text("在线", fontSize = 8.5.sp, color = Tokens.Green, fontWeight = FontWeight.SemiBold) }
-            CardAction(
-                text = if (fav) "♥" else "♡",
-                tint = if (fav) Tokens.Tomato else Tokens.InkSoft,
-                modifier = Modifier.align(Alignment.TopEnd)
-            ) { vm.toggleOnlineFavorite(hit) }
-            CardAction(
-                text = "↓",
-                tint = Tokens.InkSoft,
-                modifier = Modifier.align(Alignment.BottomEnd)
-            ) {
-                scope.launch {
-                    val bytes = withContext(Dispatchers.IO) { OnlineStickers.imageBytes(ctx, hit.item.url) }
-                    if (bytes == null || bytes.isEmpty()) vm.notifySaved(false)
-                    else gallerySave(bytes, "在线·${hit.cat}", StickerSaver.mimeOfBytes(bytes))
-                }
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(Tokens.SurfaceWarm)
+                .combinedClickable(
+                    onClick = { vm.sendOnlineSticker(hit) },
+                    onLongClick = { menu = true }
+                )
+                .padding(3.dp)
+        ) {
+            Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+                OnlineThumb(hit.item.url, Modifier.fillMaxSize())
+                Box(
+                    Modifier.align(Alignment.TopStart).clip(RoundedCornerShape(Tokens.RPill))
+                        .background(Color.White.copy(alpha = 0.86f)).padding(horizontal = 4.dp, vertical = 1.dp)
+                ) { Text("在线", fontSize = 8.sp, color = Tokens.Green, fontWeight = FontWeight.SemiBold) }
             }
         }
-        Text(
-            hit.cat,
-            fontSize = 9.5.sp,
-            color = Tokens.InkSoft,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp, bottom = 1.dp)
-        )
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(if (fav) "取消收藏" else "收藏", fontSize = 12.sp, color = if (fav) Tokens.Tomato else Tokens.Ink) },
+                onClick = { menu = false; vm.toggleOnlineFavorite(hit) }
+            )
+            DropdownMenuItem(
+                text = { Text("保存到相册", fontSize = 12.sp, color = Tokens.Ink) },
+                onClick = {
+                    menu = false
+                    scope.launch {
+                        val bytes = withContext(Dispatchers.IO) { OnlineStickers.imageBytes(ctx, hit.item.url) }
+                        if (bytes == null || bytes.isEmpty()) vm.notifySaved(false)
+                        else gallerySave(bytes, "在线·${hit.cat}", StickerSaver.mimeOfBytes(bytes))
+                    }
+                }
+            )
+        }
     }
 }
 
